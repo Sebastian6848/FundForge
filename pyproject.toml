@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fundforge"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = [
+    "akshare>=1.15,<2",
+    "alembic>=1.14,<2",
+    "curl-cffi>=0.5",
+    "flask>=3.1,<4",
+    "flask-cors>=5",
+    "python-dotenv>=1",
+    "requests>=2.32",
+    "sqlalchemy>=2.0.25,<3",
+]
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.12"]
+
+[project.scripts]
+fundforge-api = "apps.api.server:main"
+fundforge-worker = "apps.worker.main:main"
+
+[tool.setuptools]
+package-dir = {fundforge = "src/fundforge", apps = "apps"}
+
+[tool.setuptools.packages.find]
+where = [".", "src"]
+include = ["fundforge", "fundforge.*", "apps", "apps.api*", "apps.worker*"]
+namespaces = false
+
+[tool.pytest.ini_options]
+pythonpath = [".", "src"]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"

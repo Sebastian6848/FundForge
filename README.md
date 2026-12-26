@@ -1,15 +1,10 @@
-# GoFundBot
+# FundForge
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT) [![Python](https://img.shields.io/badge/Python-3.9+-blue.svg)]() [![Vue.js](https://img.shields.io/badge/Vue.js-3-green.svg)]()
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT) [![Python](https://img.shields.io/badge/Python-3.11+-blue.svg)]() [![Vue.js](https://img.shields.io/badge/Vue.js-3-green.svg)]()
 
-GoFundBot 是一个基于 Python (Flask) 和 Vue 3 构建的智能基金分析与可视化工具。它不仅提供实时的基金数据查询和可视化图表，还集成了先进的 AI 大模型（LLM），为用户提供深度的基金投资分析、风险评估及市场研判报告。
+FundForge 是基于 Flask 和 Vue 3 的基金研究工具，提供行情查询、基金筛选、组合跟踪、风险评估和策略回测。
 
 ## 🚀 功能特性
-
-### 🤖 AI 智能投顾
-*   **深度基金分析**：基于 LLM 生成专业的基金诊断报告，涵盖业绩归因、风险特征、经理风格及后市策略。
-*   **智能仪表盘**：通过 AI 对基金的业绩、管理能力、持仓及市场前景进行多维度打分。
-*   **市场情绪摘要**：每日自动生成市场行情摘要，捕捉关键市场动态与板块机会。
 
 ### 📊 全面数据可视化
 *   **基金详情页**：
@@ -25,7 +20,7 @@ GoFundBot 是一个基于 Python (Flask) 和 Vue 3 构建的智能基金分析�
 ### 🛠 便捷工具
 *   **基金搜索**：支持代码/名称快速搜索（本地缓存优化）。
 *   **自选管理**：一键添加/移除自选基金，随时跟踪关注标的。
-*   **一键部署**：提供 Windows 一键启动脚本，开箱即用。
+*   **一键部署**：提供 Linux 和 Windows 开发环境启动脚本。
 
 ### 📊 使用方法
 
@@ -38,7 +33,7 @@ GoFundBot 是一个基于 Python (Flask) 和 Vue 3 构建的智能基金分析�
 -  7×24 快讯（右侧边栏）：展示实时重要新闻及其影响行业。
 - 行业板块排行（右侧边栏）：展示当日强势板块和弱势板块、主力资金流动情况。
 
-![市场大盘.png](https://github.com/Sebastian6848/GoFundBot/blob/master/docs/images/%E5%B8%82%E5%9C%BA%E5%A4%A7%E7%9B%98.png)
+![市场大盘](docs/images/市场大盘.png)
 
 #### （2）基金详情页面
 
@@ -51,10 +46,6 @@ GoFundBot 是一个基于 Python (Flask) 和 Vue 3 构建的智能基金分析�
 - 同类基金涨幅榜：辅助挑选同类型优质基金。
 
 ![基金详情.png](docs/images/基金详情.png)
-
-- 使用LLM辅助分析基金情况（结论仅供参考）
-
-![LLM](docs/images/LLM分析.png)
 
 #### （3）基金筛选
 
@@ -88,199 +79,83 @@ GoFundBot 是一个基于 Python (Flask) 和 Vue 3 构建的智能基金分析�
 
 ![回测结果.png](docs/images/回测结果.png)
 
-#### （6）实时估值（新）
+#### （6）实时估值
 
 - 可以对持有的基金进行实时估值并计算当日盈亏
 
-![实时估值](docs/images/实时估值.png)
+## 快速开始
 
+准备 Python 3.11 或更高版本、Node.js 18 或更高版本和 npm。推荐安装 uv，便于同步锁定的 Python 依赖。
 
+Linux 或 WSL 在仓库根目录运行 `./一键启动.sh`，Windows 运行 `一键启动.bat`。脚本会安装依赖并在配置缺失时复制示例文件。打开 [本地工作台](http://localhost:5173/)。Linux 终端按 Ctrl+C 可停止三个服务。
 
-## 🛠 技术栈
-
-### 后端 (Backend)
-*   **语言**: Python 3
-*   **框架**: Flask
-*   **AI/LLM**: LangChain, OpenAI SDK (适配 SiliconFlow/DeepSeek 等模型)
-*   **数据存储**: SQLAlchemy (SQLite)
-*   **网络请求**: Requests, Curl_cffi (处理复杂反爬)
-
-### 前端 (Frontend)
-*   **框架**: Vue 3 (Composition API)
-*   **构建工具**: Vite
-*   **UI 组件**: 自定义响应式组件 (FundDetail, MarketOverview 等)
-*   **可视化**: ECharts
-*   **Markdown**: 支持 AI 报告的 Markdown 渲染
-
-
-
-## 📋 环境准备
-
-*   **Python 3.8+**（推荐 3.11）
-*   **Node.js 18+** 和 `npm`
-*   **Git**（用于克隆仓库）
-
-> **注意**：Python 3.13 在 Windows 上可能存在兼容性问题，建议使用 3.11。
-
-
-## ⚡ 快速开始
-
-### 1. 克隆项目
+手动开发时，在根目录完成初始化。已有配置文件请保留。
 
 ```bash
-git clone https://github.com/Sebastian6848/GoFundBot.git
-cd GoFundBot
+cp -n .env.example .env
+cp -n services/data-bridge/.env.example services/data-bridge/.env
+uv sync --frozen
+npm --prefix services/data-bridge ci
+npm --prefix apps/web ci
 ```
 
-### 2. 配置环境变量
+在三个终端分别执行下表命令。
 
-在 `Backend` 目录下复制 `.env.example` 为 `.env`，配置 API 密钥：
+| 入口 | 在仓库根目录执行 | 默认端口 |
+| --- | --- | --- |
+| TypeScript 数据服务 | `npm --prefix services/data-bridge run dev` | 3100 |
+| Flask API 和内置任务消费者 | `uv run --frozen fundforge-api` | 5000 |
+| Vue 工作台 | `npm --prefix apps/web run dev` | 5173 |
 
-```bash
-cp Backend/.env.example Backend/.env
-```
+根目录 `.env` 管理 Python 端配置。数据服务读取自己的 `services/data-bridge/.env`。请勿提交密钥和数据库。
 
-编辑 `Backend/.env`：
-
-```ini
-# LLM API（选填，用于 AI 分析功能）
-LLM_API_KEY=your_api_key_here
-LLM_API_BASE=https://api.siliconflow.cn/v1
-LLM_MODEL=Qwen/Qwen2.5-7B-Instruct
-
-# Flask 配置
-FLASK_ENV=development
-FLASK_DEBUG=True
-
-# 禁用 akshare 备用数据源（除非同花顺接口异常，否则不要设置）
-# DISABLE_AKSHARE_FALLBACK=1
-```
-
-### 3. 安装依赖
-
-**后端 (Backend)**
-
-```bash
-cd Backend
-pip install -r requirements.txt
-```
-
-**数据服务 (DataService)**
-
-```bash
-cd DataService
-npm install
-```
-
-**前端 (Frontend)**
-
-```bash
-cd Frontend
-npm install
-```
-
-### 4. 启动服务
-
-需要同时启动三个服务（推荐开三个终端窗口）：
-
-**终端 1 — 后端 API（端口 5000）**
-
-```bash
-cd Backend
-python app.py
-```
-
-**终端 2 — 数据服务（端口 3100）**
-
-```bash
-cd DataService
-npm run dev
-```
-
-**终端 3 — 前端开发服务器（端口 5173）**
-
-```bash
-cd Frontend
-npm run dev
-```
-
-启动成功后访问 `http://localhost:5173`。
-
-> **一键启动**：Windows 用户也可以双击根目录的 `一键启动.bat`（需要先完成依赖安装）。
-
-### 5. 生产部署
-
-**构建前端**
-
-```bash
-cd Frontend
-npm run build
-```
-
-构建产物在 `Frontend/dist/`，由 Flask 直接托管静态文件。
-
-**启动生产模式**
-
-```bash
-cd Backend
-# 设置环境变量
-export FLASK_ENV=production
-python app.py
-```
-
-后端会自动加载 `Frontend/dist/` 下的前端静态文件，无需单独运行 Vite 开发服务器。
-
-**使用 Gunicorn（Linux / macOS）**
-
-```bash
-cd Backend
-pip install gunicorn
-gunicorn -w 4 -b 0.0.0.0:5000 app:app
-```
-
-
-
-## 📂 项目结构
+## 项目结构
 
 ```text
-MyBot/
-├── Backend/                     # Flask 后端
-│   ├── app.py                   # 主入口，路由注册
-│   ├── fund_api.py              # 基金数据抓取 & 清洗（东财 + fundgz）
-│   ├── fund_master_service.py   # 市场行情服务（同花顺/新浪/腾讯）
-│   ├── market_data_service.py   # 市场数据服务（akshare）
-│   ├── ai_service.py            # AI 分析服务（LangChain + LLM）
-│   ├── core/                    # 公共模块
-│   │   ├── request.py           # HTTP 请求层（熔断器 + 多会话）
-│   │   └── errors.py            # 错误类型
-│   ├── providers/               # 数据源封装
-│   │   ├── eastmoney.py         # 东方财富 API
-│   │   └── tencent.py           # 腾讯财经 API
-│   ├── services/                # 业务服务层
-│   │   ├── market_data.py       # 市场数据服务
-│   │   └── data_service_client.py # DataService HTTP 客户端
-│   └── docs/                    # 后端文档
-├── Frontend/                    # Vue 3 前端
-│   └── src/components/
-│       ├── FundDetail.vue       # 基金详情页
-│       ├── FundBasicInfo.vue    # 基金头部信息（净值/涨跌幅）
-│       ├── FundWatchlist.vue    # 自选栏
-│       ├── MarketDashboard.vue  # 市场大盘容器
-│       ├── MarketOverview.vue   # 全球行情 + 黄金 + 成交量
-│       ├── SectorRank.vue       # 行业板块排行
-│       ├── FlashNews.vue        # 7×24 快讯
-│       ├── FundSearch.vue       # 基金搜索
-│       └── ...
-├── DataService/                 # Node.js 数据中间层（stock-sdk 封装）
-│   ├── src/providers/
-│   │   ├── eastmoney/           # 东方财富 Provider
-│   │   └── stock-sdk/           # stock-sdk Provider
-│   └── src/services/
-└── stock-sdk/                   # 第三方金融数据 SDK
+apps/
+  api/                 Flask 应用工厂、请求会话和分域路由
+  web/src/             Vue 工作台、路由、功能页面和请求客户端
+  worker/              任务消费、故障恢复和每周同类排名调度
+src/fundforge/
+  sdk.py               Python 调用入口
+  application/         跨模块用例
+  funds/ portfolio/    基金详情、估值、对比和自选
+  market/ screening/   行情、投研统计和基金筛选
+  analytics/           风险指标和同类排名
+  backtesting/         策略、执行、核算和绩效
+  data/                数据源、采集流程和快照
+  jobs/                持久化任务和执行逻辑
+  core/                配置、错误、净值等公共类型和函数
+  infrastructure/      数据库、缓存和 HTTP 客户端
+services/data-bridge/  Express 与外部数据供应商
+storage/               本地运行文件，启动时自动创建，Git 忽略
+  database/            SQLite 主库 funds.db
+  cache/               基金、股票和板块排行缓存
+  backups/             数据库备份
+tests/                 行为测试、接口清单和回归样本
+deploy/                容器构建与编排
+docs/                  架构、开发笔记和示例
 ```
 
+## 部署与验证
+
+```bash
+docker compose --env-file .env -f deploy/compose.yaml build api data-bridge
+docker compose --env-file .env -f deploy/compose.yaml up -d --no-build
+```
+
+容器模式由 Flask 提供打包后的前端，访问 [本地部署](http://localhost:5000/)。独立 Worker 与 API 共享挂载到 `/app/storage` 的命名卷 `storage`。该卷与本地 `storage/` 分开保存。已有部署请先按[迁移说明](docs/architecture/fundforge.md)转移数据库。
+
+```bash
+uv run --frozen pytest
+npm --prefix services/data-bridge run typecheck
+npm --prefix services/data-bridge run build
+npm --prefix apps/web run typecheck
+npm --prefix apps/web run build
+```
+
+升级已有安装前，请阅读[架构与迁移说明](docs/architecture/fundforge.md)，尤其是存储位置和已移除的代理接口。数据服务接口见[数据服务文档](services/data-bridge/README.md)。
 
 ## 📝 免责声明
 
 本项目所有数据均来自公开接口，仅供个人学习及参考使用。数据可能存在延迟，不作为任何投资建议。
-

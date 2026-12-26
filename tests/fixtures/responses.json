@@ -1,0 +1,193 @@
+{
+  "points": [
+    {
+      "date": "2024-01-01",
+      "net_worth": 1.0
+    },
+    {
+      "date": "2024-01-02",
+      "net_worth": 1.2
+    },
+    {
+      "date": "2024-01-03",
+      "net_worth": 0.9
+    },
+    {
+      "date": "2024-01-04",
+      "net_worth": 1.1
+    }
+  ],
+  "responses": {
+    "/api/watchlist/groups": [
+      null,
+      200,
+      {
+        "data": []
+      }
+    ],
+    "/api/screening/query": [
+      {},
+      200,
+      {
+        "data": [],
+        "page": 1,
+        "page_size": 20,
+        "total": 0,
+        "total_pages": 0
+      }
+    ],
+    "/api/backtest/fixed-investment": [
+      {
+        "fund_code": "000001",
+        "start_date": "2024-01-01",
+        "end_date": "2024-01-04",
+        "amount": 1000
+      },
+      200,
+      {
+        "metrics": {
+          "annual_return_rate": 9174641.25,
+          "average_capital_usage": 10.0,
+          "average_invested": 1000.0,
+          "buy_count": 1,
+          "capital_return_rate": 9.84,
+          "cumulative_return": 98.35,
+          "holding_days": 3,
+          "max_cost": 1000.0,
+          "max_drawdown": -2.94,
+          "sell_count": 0
+        },
+        "signals": [
+          {
+            "date": "2024-01-01",
+            "nav": 1.0,
+            "reason": "定额计划",
+            "type": "buy"
+          }
+        ],
+        "strategy_config": {
+          "capital": 10000.0,
+          "fee_rate": 0.15,
+          "params": {
+            "amount": 1000.0,
+            "frequency": "monthly",
+            "initial_amount": 0,
+            "investment_day": null,
+            "investment_type": "monthly"
+          },
+          "strategy_type": "fixed_amount"
+        },
+        "summary": {
+          "annual_return": 9174641.25,
+          "average_invested": 1000.0,
+          "buy_count": 1,
+          "capital_usage_rate": 10.0,
+          "cash": 9000.0,
+          "fee": 1.5,
+          "final_value": 1098.35,
+          "holding_days": 3,
+          "investment_count": 1,
+          "max_cost": 1000.0,
+          "max_drawdown": -2.94,
+          "return_rate": 9.84,
+          "sell_count": 0,
+          "total_asset": 10098.35,
+          "total_capital": 10000.0,
+          "total_invested": 1000.0,
+          "total_return": 98.35,
+          "trade_count": 1
+        },
+        "timeline": [
+          {
+            "cash": 9000.0,
+            "date": "2024-01-01",
+            "invested": 1000.0,
+            "is_investment_day": true,
+            "nav": 1.0,
+            "return": -1.5,
+            "return_rate": -0.15,
+            "shares": 998.5,
+            "status": "holding",
+            "total_asset": 9998.5,
+            "value": 998.5
+          },
+          {
+            "cash": 9000.0,
+            "date": "2024-01-02",
+            "invested": 1000.0,
+            "is_investment_day": false,
+            "nav": 1.2,
+            "return": 198.2,
+            "return_rate": 19.82,
+            "shares": 998.5,
+            "status": "holding",
+            "total_asset": 10198.2,
+            "value": 1198.2
+          },
+          {
+            "cash": 9000.0,
+            "date": "2024-01-03",
+            "invested": 1000.0,
+            "is_investment_day": false,
+            "nav": 0.9,
+            "return": -101.35,
+            "return_rate": -10.14,
+            "shares": 998.5,
+            "status": "holding",
+            "total_asset": 9898.65,
+            "value": 898.65
+          },
+          {
+            "cash": 9000.0,
+            "date": "2024-01-04",
+            "invested": 1000.0,
+            "is_investment_day": false,
+            "nav": 1.1,
+            "return": 98.35,
+            "return_rate": 9.84,
+            "shares": 998.5,
+            "status": "holding",
+            "total_asset": 10098.35,
+            "value": 1098.35
+          }
+        ],
+        "trades": [
+          {
+            "acc_nav": 1.0,
+            "amount": 1000.0,
+            "cash": 9000.0,
+            "cost": 1000.0,
+            "date": "2024-01-01",
+            "fee": 1.5,
+            "holding_shares": 998.5,
+            "index": 1,
+            "nav": 1.0,
+            "return": -1.5,
+            "return_rate": -0.15,
+            "share_delta": 998.5,
+            "status": "定额计划",
+            "total_asset": 9998.5,
+            "type": "buy",
+            "type_label": "买入",
+            "value": 998.5
+          }
+        ]
+      }
+    ],
+    "/api/backtest/strategy": [
+      {},
+      400,
+      {
+        "error": "Missing required parameters"
+      }
+    ],
+    "/api/fund/000001?source=bad": [
+      null,
+      400,
+      {
+        "error": "Invalid source. Use legacy, data_service, or auto.",
+        "success": false
+      }
+    ]
+  }
+}

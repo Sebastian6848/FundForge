@@ -1,30 +1,24 @@
 @echo off
 setlocal
-
-echo =========================================
-echo   GoFundBot local start
-echo =========================================
-
-where python >nul 2>nul
-if %errorlevel% neq 0 (
-  echo [ERROR] Python was not found. Please install Python 3.8+ and add it to PATH.
-  pause
-  exit /b 1
+cd /d "%~dp0"
+where uv >nul 2>&1
+if errorlevel 1 (
+  if not exist ".venv\Scripts\python.exe" python -m venv .venv || goto :failed
+  .venv\Scripts\python.exe -m pip install -e . || goto :failed
+) else (
+  uv sync --frozen || goto :failed
 )
-
-where npm.cmd >nul 2>nul
-if %errorlevel% neq 0 (
-  echo [ERROR] npm was not found. Please install Node.js 18+.
-  pause
-  exit /b 1
+for %%D in (services\data-bridge apps\web) do (
+  pushd "%%D" || goto :failed
+  call npm ci || goto :failed
+  popd
 )
-
-start "GoFundBot Backend" cmd /k "python Backend\app.py"
-start "GoFundBot DataService" cmd /k "cd DataService && npm.cmd run dev"
-start "GoFundBot Frontend" cmd /k "cd Frontend && npm.cmd run dev"
-
-echo [OK] Services have been started.
-echo     backend: http://127.0.0.1:5000
-echo     data service: http://127.0.0.1:3100
-echo     frontend: http://127.0.0.1:5173
+if not exist .env copy .env.example .env
+if not exist services\data-bridge\.env copy services\data-bridge\.env.example services\data-bridge\.env
+start "FundForge API" .venv\Scripts\python.exe -m apps.api.server
+start "FundForge Data Bridge" /d "services\data-bridge" cmd /k npm run dev
+start "FundForge Web" /d "apps\web" cmd /k npm run dev -- --strictPort
+exit /b 0
+:failed
 pause
+exit /b 1
