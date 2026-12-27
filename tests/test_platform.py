@@ -14,7 +14,7 @@ from apps.api.main import create_app
 from fundforge import FundForge
 from fundforge.core.errors import ServiceError
 from fundforge.data import gateway
-from fundforge.funds import valuation
+from fundforge.data.pipelines import valuation
 from fundforge.infrastructure.database.models import Base, DataFetchTask, FundTrend
 from fundforge.screening.rules import check_4433_rule
 
@@ -23,11 +23,12 @@ FIXTURES = Path(__file__).parent / 'fixtures'
 
 @pytest.fixture
 def sessions(monkeypatch):
+    monkeypatch.setenv('FUND_DEFAULT_SOURCE','legacy')
     engine = create_engine('sqlite://')
     Base.metadata.create_all(engine)
     factory = sessionmaker(bind=engine, autoflush=False)
     monkeypatch.setattr(dependencies, 'SessionLocal', factory)
-    monkeypatch.setattr(valuation, '_latest_nav_from_data_service', lambda code: None)
+    monkeypatch.setattr(valuation, '_latest_official_nav', lambda code: None)
     yield factory
     engine.dispose()
 
@@ -89,8 +90,7 @@ def test_sdk_import_does_not_load_web():
         [
             sys.executable,
             '-c',
-            'import sys; from fundforge import FundForge; '
-            'assert "flask" not in sys.modules',
+            'import sys; from fundforge import FundForge; assert "flask" not in sys.modules',
         ],
         cwd=FIXTURES.parents[1] / "src",
         check=True,
@@ -269,13 +269,14 @@ def test_explicit_bridge_failure_is_json(client, monkeypatch):
 def test_sector_rank_before_open_and_weekends(client, monkeypatch, tmp_path, now):
     from datetime import datetime
 
-    from apps.api.routes import overview
-    from fundforge.market import service
+    from fundforge.data.markets import market as overview
+    from fundforge.data.markets import sectors as service
 
     clock = Mock()
     clock.now.return_value = datetime.fromisoformat(now)
     monkeypatch.setattr(service, "datetime", clock)
-    monkeypatch.setattr(service, "SECTOR_RANK_CACHE", tmp_path / "sector_rank.json")
+    from fundforge.data.cache import sectors as sector_cache
+    monkeypatch.setattr(sector_cache, "SECTOR_RANK_CACHE", tmp_path / "sector_rank.json")
     provider = service.MarketDataService()
     monkeypatch.setattr(
         provider,
@@ -298,3 +299,23 @@ def test_etf_outage_does_not_retry_on_every_read(sessions, monkeypatch):
         assert etf._refresh_quotes(db)
         assert etf._refresh_quotes(db)
         source.assert_called_once()
+
+
+def test_pinned_nav_shared_by_sdk_and_http(client, sessions, monkeypatch):
+    monkeypatch.setattr(gateway.fund_api, "get_fund_data", sample)
+    sdk = FundForge(sessions)
+    snapshot = sdk.get_detail("000001")["_snapshot"]["id"]
+    monkeypatch.setattr(gateway.nav, "bridge_nav", lambda *_: pytest.fail("unexpected network"))
+    result = sdk.nav_history("000001", "20240102", "20240104", snapshot)
+    response = client.get(
+        "/api/fund/000001/nav-history",
+        query_string={
+            "snapshot_id": snapshot,
+            "startDate": "2024-01-02",
+            "endDate": "20240104",
+        },
+    )
+    assert response.json["source"] == result["source"] == "snapshot"
+    assert response.json["data"] == result["data"]
+    assert len(result["data"]) == 3
+    assert client.get("/api/fund/000002/nav-history?snapshot_id=" + snapshot).status_code == 409

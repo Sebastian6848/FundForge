@@ -14,11 +14,7 @@ from fundforge.analytics.exposure import (
     _safe_ratio,
 )
 from fundforge.core.json import _json_dumps, _json_loads
-from fundforge.data.providers.data_bridge.client import (
-    DataServiceClient,
-    DataServiceError,
-    get_data_service_client,
-)
+from fundforge.data.gateway import gateway
 from fundforge.funds.codes import _normalize_fund_code
 from fundforge.infrastructure.database.models import (
     FundBasicInfo,
@@ -76,26 +72,17 @@ def _fetch_stock_industry_batch(db: Session, codes, force_refresh=False, timeout
     industry_map = {}
     failed_codes = []
     chunk_size = 100
-    client = DataServiceClient(timeout=timeout if timeout is not None else (8.0 if force_refresh else 4.0))
+    timeout = timeout if timeout is not None else (8.0 if force_refresh else 4.0)
     for index in range(0, len(normalized_codes), chunk_size):
         chunk = normalized_codes[index : index + chunk_size]
         try:
-            payload = client.get_stock_references(chunk)
-            ds_data = payload.get('data', {}) if isinstance(payload, dict) else {}
-            ds_items = ds_data.get('items', []) if isinstance(ds_data, dict) else []
             success_codes = set()
-            for result in ds_items:
-                if not isinstance(result, dict) or not result.get('success'):
-                    continue
-                stock_data = result.get('data') if isinstance(result.get('data'), dict) else {}
+            for stock_data in gateway.stock_references(chunk, timeout):
                 record = _upsert_stock_industry(db, stock_data)
                 if record:
                     industry_map[record.stock_code] = _stock_industry_payload(record)
                     success_codes.add(record.stock_code)
             failed_codes.extend(code for code in chunk if code not in success_codes)
-        except DataServiceError as exc:
-            print(f"stock industry dictionary: DataService unavailable for {len(chunk)} codes: {exc}")
-            failed_codes.extend(chunk)
         except Exception as exc:
             print(f"stock industry dictionary: unexpected error for {len(chunk)} codes: {exc}")
             failed_codes.extend(chunk)
@@ -182,7 +169,8 @@ def _enhance_portfolio_industries(db: Session, portfolio: dict, force_refresh=Fa
             enhanced.append(
                 {
                     **item,
-                    'industry': info.get('industry'),
+                    'industry': info.get('industry') or item.get('industry'),
+                    'ratio': item['ratio'] if item['ratio_available'] else None,
                     'region': info.get('region'),
                     'concepts': info.get('concepts') or [],
                 }
@@ -219,26 +207,23 @@ def _upsert_fund_industry_tag(db: Session, fund_code: str, tag: dict, detail=Non
     return record
 
 
-def _save_portfolio_from_holdings_payload(db: Session, fund_code: str, payload: dict):
-    data = payload.get('data', {}) if isinstance(payload, dict) else {}
-    items = data.get('items', []) if isinstance(data, dict) else []
-    if not isinstance(items, list) or not items:
+def _save_portfolio_from_holdings(db: Session, fund_code: str, data: dict):
+    items = data["stock_codes"]
+    if not items:
         return None
 
     stock_items = []
     for item in items:
         if not isinstance(item, dict):
             continue
-        code = _normalize_stock_code(item.get('stockCode') or item.get('code'))
+        code = _normalize_stock_code(item.get('code'))
         if not code:
             continue
-        ratio = item.get('ratio')
-        if isinstance(ratio, (int, float)) and 0 < ratio <= 1:
-            ratio = round(ratio * 100, 4)
+        ratio = item.get("ratio")
         stock_items.append(
             {
                 'code': code,
-                'name': item.get('stockName') or item.get('name') or code,
+                'name': item.get('name') or code,
                 'market': item.get('market'),
                 'ratio': ratio,
             }
@@ -255,8 +240,8 @@ def _save_portfolio_from_holdings_payload(db: Session, fund_code: str, payload: 
 
     record.stock_codes_json = _json_dumps(stock_items)
     record.stock_codes_new_json = _json_dumps(stock_items)
-    record.bond_codes_json = _json_dumps(data.get('bondCodes', []) if isinstance(data, dict) else [])
-    record.bond_codes_new_json = _json_dumps(data.get('bondCodesNew', []) if isinstance(data, dict) else [])
+    record.bond_codes_json = _json_dumps(data['bond_codes'])
+    record.bond_codes_new_json = _json_dumps(data['bond_codes_new'])
     record.updated_time = datetime.now()
     return record
 
@@ -275,8 +260,7 @@ def _refresh_fund_industry_tag(
     portfolio = db.query(FundPortfolio).filter(FundPortfolio.fund_code == fund_code).first()
     if not portfolio and fetch_holdings_if_missing:
         try:
-            payload = get_data_service_client().get_fund_holdings(fund_code)
-            portfolio = _save_portfolio_from_holdings_payload(db, fund_code, payload)
+            portfolio = _save_portfolio_from_holdings(db, fund_code, gateway.holdings(fund_code, db=db))
         except Exception as exc:
             print(f"fund industry tag: holdings fetch failed for {fund_code}: {exc}")
 
@@ -309,7 +293,7 @@ def _refresh_fund_industry_tag(
         enhanced.append(
             {
                 **item,
-                'industry': info.get('industry'),
+                'industry': info.get('industry') or item.get('industry'),
                 'region': info.get('region'),
                 'concepts': info.get('concepts') or [],
             }
@@ -424,7 +408,7 @@ def _build_fund_industry_exposure(db: Session, fund_code: str, force_refresh=Fal
         ratio = _safe_ratio(item.get('ratio'))
         enriched_item = {
             **item,
-            'industry': info.get('industry'),
+            'industry': info.get('industry') or item.get('industry'),
             'region': info.get('region'),
             'concepts': info.get('concepts') or [],
         }

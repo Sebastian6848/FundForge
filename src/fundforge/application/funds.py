@@ -1,8 +1,6 @@
 from sqlalchemy import func
 
 from fundforge.core.errors import ServiceError
-from fundforge.core.json import _json_loads
-from fundforge.data.gateway import fetch_detail
 from fundforge.funds.codes import _normalize_fund_code
 from fundforge.funds.industry import _build_fund_industry_exposure
 from fundforge.infrastructure.database.models import (
@@ -36,48 +34,6 @@ def get_fund_industry_exposure(db, fund_code, force_refresh):
         "success": True,
         "data": result,
     }
-
-
-def get_fund_basic(db, fund_code):
-    """获取基金基础信息 实时调用API"""
-    fund_code = _normalize_fund_code(fund_code)
-    if not fund_code:
-        raise ServiceError({"error": "Fund code is required"}, 400)
-    fund_data = fetch_detail(fund_code)
-    if fund_data and fund_data.get('basic_info'):
-        result = {**fund_data.get('basic_info', {}), **fund_data.get('performance', {})}
-        return result
-
-    basic = db.query(FundBasicInfo).filter(FundBasicInfo.fund_code == fund_code).first()
-    if basic:
-        basic_info = _json_loads(basic.basic_json, {})
-        performance = _json_loads(basic.performance_json, {})
-        return {**basic_info, **performance}
-
-    raise ServiceError({"error": "Fund basic info not found"}, 404)
-
-
-def get_fund_trend(db, fund_code):
-    """获取基金走势数据 实时调用API"""
-    fund_code = _normalize_fund_code(fund_code)
-    if not fund_code:
-        raise ServiceError({"error": "Fund code is required"}, 400)
-
-    fund_data = fetch_detail(fund_code)
-    if fund_data and 'net_worth_trend' in fund_data:
-        return {
-            "net_worth_trend": fund_data['net_worth_trend'],
-            "accumulated_net_worth": fund_data.get('accumulated_net_worth', []),
-        }
-
-    trend = db.query(FundTrend).filter(FundTrend.fund_code == fund_code).first()
-    if trend:
-        return {
-            "net_worth_trend": _json_loads(trend.net_worth_trend_json, []),
-            "accumulated_net_worth": _json_loads(trend.accumulated_net_worth_json, []),
-        }
-
-    raise ServiceError({"error": "Fund trend data not found"}, 404)
 
 
 def get_fund_data_versions(db, fund_code):

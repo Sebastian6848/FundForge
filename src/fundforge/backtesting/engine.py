@@ -5,17 +5,17 @@ from typing import Any, Dict, Iterable, List, Optional
 from fundforge.backtesting.accounting import _new_state, _snapshot
 from fundforge.backtesting.indicators import _moving_averages
 from fundforge.backtesting.metrics import _build_summary
-from fundforge.backtesting.strategies.trend_drawdown import _strategy_trend_drawdown
-from fundforge.backtesting.strategies.buy_hold import _strategy_buy_hold
-from fundforge.backtesting.strategies.double_down import _strategy_double_down
-from fundforge.backtesting.strategies.dynamic_balance import _strategy_dynamic_balance
-from fundforge.backtesting.strategies.fixed_amount import _strategy_fixed_amount
-from fundforge.backtesting.strategies.grid import _strategy_grid
-from fundforge.backtesting.strategies.ma_timing import _strategy_ma_timing
-from fundforge.backtesting.strategies.rocket_plan import _strategy_rocket_plan
-from fundforge.backtesting.strategies.rotation import _strategy_two_eight_rotation
-from fundforge.backtesting.strategies.target_profit import _run_target_profit_plan
-from fundforge.backtesting.strategies.trend_timing import _strategy_trend_timing
+from fundforge.backtesting.strategies.timing.trend_drawdown import _strategy_trend_drawdown
+from fundforge.backtesting.strategies.allocation.buy_hold import _strategy_buy_hold
+from fundforge.backtesting.strategies.investment.double_down import _strategy_double_down
+from fundforge.backtesting.strategies.allocation.dynamic_balance import _strategy_dynamic_balance
+from fundforge.backtesting.strategies.investment.fixed_amount import _strategy_fixed_amount
+from fundforge.backtesting.strategies.trading.grid import _strategy_grid
+from fundforge.backtesting.strategies.timing.ma_timing import _strategy_ma_timing
+from fundforge.backtesting.strategies.investment.rocket_plan import _strategy_rocket_plan
+from fundforge.backtesting.strategies.allocation.rotation import _strategy_two_eight_rotation
+from fundforge.backtesting.strategies.trading.target_profit import _run_target_profit_plan
+from fundforge.backtesting.strategies.timing.trend_timing import _strategy_trend_timing
 from fundforge.core.nav import normalize_nav_points
 
 

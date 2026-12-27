@@ -2,9 +2,8 @@
   <div class="fund-comparison" :class="{ 'compact-mode': compact }">
     <div class="comparison-header">
       <h2>
-        <span class="header-icon">📈</span>
         基金对比
-        <span class="count-badge" v-if="selectedFunds.length">{{ selectedFunds.length }}/{{ maxFunds }}</span>
+        <span class="count-badge tabular-nums" v-if="selectedFunds.length">{{ selectedFunds.length }}/{{ maxFunds }}</span>
       </h2>
       <div class="header-actions" v-if="selectedFunds.length > 0">
         <button 
@@ -48,18 +47,13 @@
       <!-- 净值走势图表 -->
       <div class="chart-section">
         <div class="section-header">
-          <h3>📊 净值走势对比</h3>
-          <div class="time-ranges">
-            <div 
-              v-for="range in timeRanges" 
-              :key="range.value" 
-              class="range-item"
-              :class="{ active: selectedRange === range.value }"
-              @click="setTimeRange(range.value)"
-            >
-              {{ range.label }}
-            </div>
-          </div>
+          <h3>净值走势对比</h3>
+          <SegmentedControl
+            v-model="selectedRange"
+            :items="timeRanges"
+            aria-label="对比时间范围"
+            size="xs"
+          />
         </div>
         <div class="chart-container">
           <div v-if="loading" class="chart-loading">
@@ -265,9 +259,19 @@
 import { ref, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import * as echarts from '../../../shared/charts'
 import { fundAPI } from '../../funds/api'
+import SegmentedControl from '../../../shared/components/SegmentedControl.vue'
+import {
+  baseAxisLabel,
+  baseLegend,
+  baseSplitLine,
+  baseTooltip,
+  getChartPalette,
+  useIsDark
+} from '../../../shared/chartTheme'
 
 export default {
   name: 'FundComparison',
+  components: { SegmentedControl },
   props: {
     compareFunds: {
       type: Array,
@@ -286,7 +290,8 @@ export default {
     const maxFunds = 5
     let chartInstance = null
 
-    const colors = ['#6b7fd7', '#4f9a83', '#d4b079', '#c86b73', '#9389c9', '#7aa4c9', '#d8a08a', '#8bbca9']
+    const isDark = useIsDark()
+    const colors = ['#2563eb', '#64748b', '#0ea5e9', '#e53935', '#00a870', '#93c5fd', '#d97706', '#475569']
 
     const timeRanges = [
       { label: '近3月', value: '3m' },
@@ -496,49 +501,51 @@ export default {
 
       if (series.length === 0) return
 
+      const dark = isDark.value
+      const p = getChartPalette(dark)
       const option = {
-        tooltip: {
-          trigger: 'axis',
+        backgroundColor: 'transparent',
+        tooltip: baseTooltip(dark, {
           formatter: function (params) {
-            let res = '<div style="font-weight:bold;margin-bottom:5px;">' + 
+            let res = '<div style="font-weight:600;margin-bottom:4px;">' +
                       echarts.format.formatTime('yyyy-MM-dd', params[0].value[0]) + '</div>'
             params.forEach(item => {
               const val = item.value[1]
-              const color = val >= 0 ? '#c86b73' : '#4f9a83'
-              res += `<div style="display:flex;align-items:center;margin:3px 0;">
-                <span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${item.color};margin-right:8px;"></span>
+              const color = val >= 0 ? p.up : p.down
+              res += `<div style="display:flex;align-items:center;margin:2px 0;gap:8px;">
+                <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${item.color};"></span>
                 <span style="flex:1;">${item.seriesName}</span>
-                <span style="font-weight:bold;color:${color};margin-left:10px;">${val >= 0 ? '+' : ''}${val}%</span>
+                <span style="font-weight:600;color:${color};">${val >= 0 ? '+' : ''}${val}%</span>
               </div>`
             })
             return res
           }
-        },
-        legend: {
+        }),
+        legend: baseLegend(dark, {
           show: true,
-          top: 5,
-          data: selectedFunds.value.map(f => f.name),
-          textStyle: { fontSize: 12 }
-        },
+          top: 0,
+          bottom: undefined,
+          data: selectedFunds.value.map(f => f.name)
+        }),
         grid: {
-          left: '3%',
-          right: '4%',
-          bottom: '3%',
-          top: 40,
+          left: 8,
+          right: 12,
+          bottom: 8,
+          top: 36,
           containLabel: true
         },
         xAxis: {
           type: 'time',
           boundaryGap: false,
-          axisLine: { show: false },
+          axisLine: { lineStyle: { color: p.axisLine } },
           axisTick: { show: false },
-          axisLabel: { formatter: '{MM}-{dd}' }
+          axisLabel: baseAxisLabel(dark, { formatter: '{MM}-{dd}' })
         },
         yAxis: {
           type: 'value',
           scale: true,
-          splitLine: { lineStyle: { type: 'dashed' } },
-          axisLabel: { formatter: '{value}%' }
+          splitLine: baseSplitLine(dark),
+          axisLabel: baseAxisLabel(dark, { formatter: '{value}%' })
         },
         series: series
       }
@@ -666,15 +673,16 @@ export default {
       }
     }, { immediate: true, deep: true })
 
-    watch(selectedRange, () => updateChart())
+    watch([selectedRange, isDark], () => updateChart())
 
+    const handleResize = () => chartInstance?.resize()
     onMounted(() => {
-      window.addEventListener('resize', () => chartInstance?.resize())
+      window.addEventListener('resize', handleResize)
     })
 
     onUnmounted(() => {
       if (chartInstance) chartInstance.dispose()
-      window.removeEventListener('resize', () => chartInstance?.resize())
+      window.removeEventListener('resize', handleResize)
     })
 
     return {
@@ -703,12 +711,10 @@ export default {
 
 <style scoped>
 .fund-comparison {
-  background: var(--glass-bg-card);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-xl);
-  box-shadow: var(--shadow-glass);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
   margin-bottom: 16px;
   overflow: hidden;
   color: var(--text-primary);
@@ -778,7 +784,7 @@ export default {
 .comparison-table th, .comparison-table td { padding: 10px 12px; text-align: center; border-bottom: 1px solid var(--glass-border-subtle); color: var(--text-primary); }
 .comparison-table th { background: var(--glass-bg-subtle); color: var(--text-secondary); font-weight: 600; position: sticky; top: 0; z-index: 1; }
 .sticky-col { position: sticky; left: 0; background: var(--glass-bg-card-strong); text-align: left !important; font-weight: 600; color: var(--text-primary); min-width: 96px; z-index: 1; }
-.section-row td { background: var(--accent-primary-soft) !important; font-weight: 700; color: var(--accent-primary); text-align: left !important; padding: 8px 12px; }
+.section-row td { background: var(--bg-subtle) !important; font-weight: 600; color: var(--text-secondary); text-align: left !important; padding: 8px 12px; }
 .section-title { font-size: 12px; }
 .fund-header { display: flex; align-items: center; justify-content: center; gap: 6px; }
 .fund-name-th { max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

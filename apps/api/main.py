@@ -6,17 +6,10 @@ from fundforge.core.settings import STATIC_DIR
 from fundforge.infrastructure.database.session import init_db
 
 from .dependencies import teardown_db
-from .routes import (
-    backtesting,
-    funds,
-    jobs,
-    market,
-    overview,
-    research,
-    screening,
-    system,
-    watchlist,
-)
+from .routes import jobs, system
+from .routes.analysis import backtesting, screening
+from .routes.instruments import funds, market, overview
+from .routes.workspace import research, watchlist
 
 
 def create_app(*, initialize_database=True):

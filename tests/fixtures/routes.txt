@@ -7,7 +7,9 @@ GET /api/fund/<fund_code>
 GET /api/fund/<fund_code>/basic
 GET /api/fund/<fund_code>/compare-data
 GET /api/fund/<fund_code>/data-versions
+GET /api/fund/<fund_code>/filings
 GET /api/fund/<fund_code>/industry-exposure
+GET /api/fund/<fund_code>/nav-history
 GET /api/fund/<fund_code>/trend
 GET /api/fund/search
 GET /api/fund/search/status
@@ -44,8 +46,14 @@ POST /api/screening/stop
 GET /api/screening/strategies
 POST /api/screening/update
 POST /api/screening/update-single/<fund_code>
+GET /api/stock/<code>/detail
+GET /api/stock/<code>/dividends
+GET /api/stock/<code>/financials
 GET /api/stock/<code>/kline
+GET /api/stock/<code>/profile
 GET /api/stock/<code>/quote
+GET /api/stock/<code>/valuation
+GET /api/stock/search
 GET /api/watchlist
 POST /api/watchlist
 DELETE /api/watchlist/<fund_code>
@@ -59,3 +67,7 @@ PUT /api/watchlist/groups/reorder
 PUT /api/watchlist/move
 GET,POST /api/watchlist/refresh-estimates
 PUT /api/watchlist/reorder
+GET /api/fund/<fund_code>/holdings
+GET /api/fund/rankings
+GET /api/fund/qdii
+GET /api/fund/institutional-holdings

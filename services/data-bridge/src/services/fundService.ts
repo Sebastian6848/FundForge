@@ -16,8 +16,8 @@ import type {
   FundScreeningSnapshotDto,
   FundSearchResultDto,
 } from '../types/fund.js';
-import { EastMoneyFundProvider } from '../providers/eastmoney/eastmoneyFundProvider.js';
-import { StockSdkFundProvider } from '../providers/stock-sdk/stockSdkFundProvider.js';
+import { EastMoneyFundProvider } from '../providers/eastmoney/index.js';
+import { StockSdkFundProvider } from '../providers/stock-sdk/index.js';
 import type { FundNavHistoryOptions, FundProvider, ProviderChainResult } from '../providers/types.js';
 
 interface DateRange {

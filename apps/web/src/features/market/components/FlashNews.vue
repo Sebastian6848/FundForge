@@ -4,14 +4,8 @@
     <!-- 头部 -->
     <div class="news-header-bar">
       <div class="header-left">
-        <span class="ui-icon-badge" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M4 5h14a1 1 0 0 1 1 1v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5z" />
-            <path d="M8 9h7M8 13h7M8 17h4" />
-          </svg>
-        </span>
         <h3 class="header-title">7×24 快讯</h3>
-        <span v-if="!loading && newsList.length" class="count-badge">{{ newsList.length }} 条</span>
+        <span v-if="!loading && newsList.length" class="count-badge tabular-nums">{{ newsList.length }} 条</span>
       </div>
       <div class="header-right">
         <span v-if="sourcesText" class="sources-tag" :title="sourcesText">{{ sourcesText }}</span>
@@ -336,16 +330,14 @@ export default {
 <style scoped>
 /* ── 容器 ──────────────────────────────────────────── */
 .flash-news-container {
-  background: var(--glass-bg-card);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
-  border: 1px solid var(--glass-border);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
   border-radius: var(--radius-lg);
   display: flex;
   flex-direction: column;
   max-height: 80vh;
   min-height: 300px;
-  box-shadow: var(--shadow-glass);
+  box-shadow: var(--shadow-card);
   overflow: hidden;
 }
 
@@ -470,27 +462,19 @@ export default {
 /* ── 弹窗 ──────────────────────────────────────────── */
 .news-modal-overlay {
   position: fixed; inset: 0; z-index: 9999;
-  background: var(--glass-bg-overlay);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: var(--bg-overlay);
   display: flex; align-items: center; justify-content: center;
   padding: 24px;
-  animation: fadeIn 0.2s ease;
 }
-@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
 
 .news-modal {
-  background: var(--glass-bg-card-strong);
-  backdrop-filter: var(--glass-blur-lg);
-  -webkit-backdrop-filter: var(--glass-blur-lg);
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-xl);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
   width: 100%; max-width: 560px; max-height: 80vh;
   display: flex; flex-direction: column;
-  box-shadow: var(--shadow-lg);
-  animation: slideUp 0.25s ease;
+  box-shadow: var(--shadow-modal);
 }
-@keyframes slideUp { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: translateY(0); } }
 
 .modal-header {
   display: flex; align-items: center; justify-content: space-between;

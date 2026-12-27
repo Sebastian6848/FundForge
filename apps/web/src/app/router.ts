@@ -7,6 +7,11 @@ export const router = createRouter({
   history: createWebHashHistory(),
   routes: [
     { path: '/', name: 'dashboard', component: dashboard, meta: { title: '市场大盘' } },
+    {
+      path: '/stock/:code?', name: 'stock', meta: { title: '个股研究' },
+      component: () => import('../features/stocks/StockResearch.vue'),
+      props: route => ({ code: route.params.code || '600519.SH' })
+    },
     { path: '/compare', name: 'compare', component: dashboard, meta: { title: '基金对比分析' } },
     {
       path: '/fund/:code', name: 'fund', meta: { title: '基金深度看板' },

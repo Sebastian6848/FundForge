@@ -1,32 +1,9 @@
-from fundforge.data.providers.data_bridge.client import get_data_service_client
+from fundforge.data.gateway import gateway
 from fundforge.market.dashboard import _to_float
-from fundforge.market.service import get_market_data_service
 
 
 def _build_research_sector_summary(limit=50):
-    try:
-        payload = get_data_service_client().get_market_sectors()
-        data = payload.get('data', {}) if isinstance(payload, dict) else {}
-        rows = data.get('items', []) if isinstance(data, dict) else []
-    except Exception as exc:
-        print(f"research sector summary: DataService unavailable: {exc}")
-        try:
-            fallback = get_market_data_service().get_industry_boards(page_size=limit)
-            fallback_rows = fallback.get('data', []) if isinstance(fallback, dict) else []
-            rows = [
-                {
-                    'code': item.get('code') or '',
-                    'name': item.get('name') or '',
-                    'changePercent': item.get('raw_change', item.get('change_pct')),
-                    'mainNetInflow': item.get('raw_main_inflow', item.get('main_inflow')),
-                }
-                for item in fallback_rows
-                if isinstance(item, dict)
-            ]
-        except Exception as fallback_exc:
-            print(f"research sector summary: fallback unavailable: {fallback_exc}")
-            rows = []
-
+    rows = gateway.sector_rows(limit)
     items = []
     for row in rows[:limit]:
         if not isinstance(row, dict):

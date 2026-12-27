@@ -18,8 +18,9 @@
       <div class="stock-header">
         <div class="stock-title">
           <h2>{{ stockData.name }}</h2>
+          <RouterLink class="ui-btn" :to="{ name: 'stock', params: { code: stockData.code } }">个股研究 ↗</RouterLink>
           <span class="stock-code">{{ stockData.code }}</span>
-          <span v-if="stockData.exchange" class="stock-exchange">{{ exchangeLabel }}</span>
+          <span v-if="stockData.exchange" class="stock-exchange">{{ exchangeLabel }} {{ stockData.currency }}</span>
         </div>
       </div>
 
@@ -100,16 +101,12 @@
       <div class="stock-section chart-section">
         <div class="chart-header">
           <h4 class="section-title">走势图</h4>
-          <div class="chart-period-tabs">
-            <button
-              v-for="range in klinePeriods"
-              :key="range.value"
-              :class="['period-btn', { active: klineSelectedRange === range.value }]"
-              @click="setKlineRange(range.value)"
-            >
-              {{ range.label }}
-            </button>
-          </div>
+          <SegmentedControl
+            v-model="klineSelectedRange"
+            :items="klinePeriods"
+            aria-label="K线时间范围"
+            size="xs"
+          />
         </div>
         <div class="chart-loading" v-if="klineLoading">
           <div class="loading-spinner"></div>
@@ -162,9 +159,18 @@
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import * as echarts from '../../../shared/charts'
 import { marketAPI } from '../api'
+import SegmentedControl from '../../../shared/components/SegmentedControl.vue'
+import {
+  baseAxisLabel,
+  baseSplitLine,
+  baseTooltip,
+  getChartPalette,
+  useIsDark
+} from '../../../shared/chartTheme'
 
 export default {
   name: 'StockPopup',
+  components: { SegmentedControl },
   props: {
     stockData: {
       type: Object,
@@ -292,17 +298,14 @@ export default {
       nextTick(() => renderKlineChart())
     }
 
-    // 判断整体涨跌趋势（用于图表颜色）
+    const isDark = useIsDark()
     const getTrendColor = (data) => {
-      if (data.length < 2) return { line: '#6b7fd7', area: ['rgba(107,127,215,0.2)', 'rgba(107,127,215,0.0)'] }
-      const firstClose = data[0].close
-      const lastClose = data[data.length - 1].close
-      const isUp = lastClose >= firstClose
+      const p = getChartPalette(isDark.value)
+      if (data.length < 2) return { line: p.primary, area: [p.primaryArea, 'rgba(37,99,235,0)'] }
+      const isUp = data[data.length - 1].close >= data[0].close
       return {
-        line: isUp ? '#c86b73' : '#4f9a83',
-        area: isUp
-          ? ['rgba(200,107,115,0.2)', 'rgba(200,107,115,0.0)']
-          : ['rgba(79,154,131,0.2)', 'rgba(79,154,131,0.0)']
+        line: isUp ? p.up : p.down,
+        area: isUp ? [p.upArea, 'rgba(229,57,53,0)'] : [p.downArea, 'rgba(0,168,112,0)']
       }
     }
 
@@ -321,31 +324,17 @@ export default {
         klineChartInstance = echarts.init(klineChartEl.value)
       }
 
+      const dark = isDark.value
+      const p = getChartPalette(dark)
       const colors = getTrendColor(data)
-
-      // 准备收盘价序列
       const closeSeries = data.map(item => [item.timestamp, item.close])
-
-      // 准备 OHLC 数据用于 tooltip
       const ohlcMap = {}
-      data.forEach(item => {
-        ohlcMap[item.timestamp] = item
-      })
+      data.forEach(item => { ohlcMap[item.timestamp] = item })
 
       const option = {
-        grid: {
-          left: '3%',
-          right: '4%',
-          bottom: '8%',
-          top: '8%',
-          containLabel: true
-        },
-        tooltip: {
-          trigger: 'axis',
-          backgroundColor: 'rgba(255,255,255,0.96)',
-          borderColor: '#e0e0e0',
-          borderWidth: 1,
-          textStyle: { color: '#333', fontSize: 12 },
+        backgroundColor: 'transparent',
+        grid: { left: 8, right: 12, bottom: 8, top: 14, containLabel: true },
+        tooltip: baseTooltip(dark, {
           formatter: function (params) {
             if (!params || params.length === 0) return ''
             const ts = params[0].value[0]
@@ -354,58 +343,49 @@ export default {
 
             const date = new Date(ts)
             const dateStr = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
-
-            const changeColor = (item.changePercent || 0) >= 0 ? '#c86b73' : '#4f9a83'
+            const changeColor = (item.changePercent || 0) >= 0 ? p.up : p.down
             const changeSign = (item.changePercent || 0) >= 0 ? '+' : ''
 
             return `
-              <div style="font-weight:600;margin-bottom:6px">${dateStr}</div>
+              <div style="font-weight:600;margin-bottom:4px">${dateStr}</div>
               <div style="display:grid;grid-template-columns:auto 1fr;gap:2px 12px;font-size:12px">
-                <span style="color:#888">收盘：</span><span style="font-weight:600">${item.close?.toFixed(2) || '--'}</span>
-                <span style="color:#888">开盘：</span><span>${item.open?.toFixed(2) || '--'}</span>
-                <span style="color:#8a9ab0">最高：</span><span style="color:#c86b73">${item.high?.toFixed(2) || '--'}</span>
-                <span style="color:#8a9ab0">最低：</span><span style="color:#4f9a83">${item.low?.toFixed(2) || '--'}</span>
-                <span style="color:#888">涨跌幅：</span><span style="color:${changeColor}">${changeSign}${(item.changePercent || 0).toFixed(2)}%</span>
-                <span style="color:#888">成交量：</span><span>${formatKlineVolume(item.volume)}</span>
+                <span style="color:${p.textMuted}">收盘</span><span style="font-weight:600">${item.close?.toFixed(2) || '--'}</span>
+                <span style="color:${p.textMuted}">开盘</span><span>${item.open?.toFixed(2) || '--'}</span>
+                <span style="color:${p.textMuted}">最高</span><span style="color:${p.up}">${item.high?.toFixed(2) || '--'}</span>
+                <span style="color:${p.textMuted}">最低</span><span style="color:${p.down}">${item.low?.toFixed(2) || '--'}</span>
+                <span style="color:${p.textMuted}">涨跌幅</span><span style="color:${changeColor}">${changeSign}${(item.changePercent || 0).toFixed(2)}%</span>
+                <span style="color:${p.textMuted}">成交量</span><span>${formatKlineVolume(item.volume)}</span>
               </div>
             `
           }
-        },
+        }),
         xAxis: {
           type: 'time',
           boundaryGap: false,
-          axisLine: { lineStyle: { color: '#e0e0e0' } },
+          axisLine: { lineStyle: { color: p.axisLine } },
           axisTick: { show: false },
-          axisLabel: {
-            color: '#999',
-            fontSize: 10,
+          axisLabel: baseAxisLabel(dark, {
             formatter: function (value) {
               const d = new Date(value)
-              const m = d.getMonth() + 1
-              const day = d.getDate()
-              return `${m}/${day}`
+              return `${d.getMonth() + 1}/${d.getDate()}`
             }
-          },
+          }),
           splitLine: { show: false }
         },
         yAxis: {
           type: 'value',
           scale: true,
-          splitLine: { lineStyle: { color: '#f0f0f0', type: 'dashed' } },
-          axisLabel: {
-            color: '#999',
-            fontSize: 10,
-            formatter: '{value}'
-          }
+          splitLine: baseSplitLine(dark),
+          axisLabel: baseAxisLabel(dark)
         },
         series: [
           {
             name: '收盘价',
             type: 'line',
             data: closeSeries,
-            smooth: true,
+            smooth: false,
             symbol: 'none',
-            lineStyle: { width: 2, color: colors.line },
+            lineStyle: { width: 1.8, color: colors.line },
             areaStyle: {
               color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
                 { offset: 0, color: colors.area[0] },
@@ -415,10 +395,10 @@ export default {
             markLine: {
               silent: true,
               symbol: 'none',
-              lineStyle: { type: 'dashed', color: '#bbb', width: 1 },
+              lineStyle: { type: 'dashed', color: p.muted, width: 1 },
               data: data.length > 0 ? [{
                 yAxis: data[0].close,
-                label: { formatter: '{c}', fontSize: 10, color: '#999' }
+                label: { formatter: '{c}', fontSize: 10, color: p.textMuted }
               }] : []
             }
           }
@@ -428,11 +408,12 @@ export default {
       klineChartInstance.setOption(option, true)
     }
 
+    const volumeUnit = computed(() => ['sh','sz','bj'].includes(props.stockData?.exchange) ? '手' : '股')
     // 格式化 K 线成交量
     const formatKlineVolume = (vol) => {
       if (vol == null || isNaN(vol)) return '--'
-      if (vol >= 10000) return (vol / 10000).toFixed(1) + ' 万手'
-      return vol.toFixed(0) + ' 手'
+      if (vol >= 10000) return (vol / 10000).toFixed(1) + ' 万' + volumeUnit.value
+      return vol.toFixed(0) + ' ' + volumeUnit.value
     }
 
     // 监听 stockData 变化，自动获取 K 线
@@ -462,7 +443,7 @@ export default {
     })
 
     // 监听过滤后的数据变化重绘
-    watch(filteredKlineData, () => {
+    watch([filteredKlineData, isDark], () => {
       nextTick(() => renderKlineChart())
     }, { immediate: false })
 
@@ -478,7 +459,7 @@ export default {
     const exchangeLabel = computed(() => {
       const ex = props.stockData?.exchange
       if (!ex) return ''
-      const map = { sh: '沪市', sz: '深市', bj: '北交所' }
+      const map = { sh: '沪市', sz: '深市', bj: '北交所', hk: '港股', us: '美股' }
       return map[ex] || ex.toUpperCase()
     })
 
@@ -505,8 +486,8 @@ export default {
     const formatVolume = (val) => {
       const num = parseFloat(val)
       if (isNaN(num) || num === 0) return '--'
-      if (num >= 10000) return (num / 10000).toFixed(2) + ' 万手'
-      return num.toFixed(0) + ' 手'
+      if (num >= 10000) return (num / 10000).toFixed(2) + ' 万' + volumeUnit.value
+      return num.toFixed(0) + ' ' + volumeUnit.value
     }
 
     const formatAmount = (val) => {

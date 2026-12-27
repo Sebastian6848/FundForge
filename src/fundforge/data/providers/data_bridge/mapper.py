@@ -38,7 +38,7 @@ def map_fund_detail(data_service_payload: dict) -> dict:
     detail["ranking_percentage"] = rank["ranking_percentage"]
 
     # -- portfolio --
-    detail["portfolio"] = _map_holdings(sections.get("holdings", {}))
+    detail["portfolio"] = map_holdings(sections.get("holdings", {}))
 
     # -- asset_allocation --
     detail["asset_allocation"] = _map_asset_allocation(sections.get("assetAllocation", {}))
@@ -185,7 +185,7 @@ def _map_rank_history(section: dict) -> dict:
     return {"ranking_trend": ranking_trend, "ranking_percentage": ranking_percentage}
 
 
-def _map_holdings(section: dict) -> dict:
+def map_holdings(section: dict) -> dict:
     data = _section_data(section)
     if not data:
         return {"stock_codes": [], "bond_codes": [], "stock_codes_new": [], "bond_codes_new": []}
@@ -197,11 +197,13 @@ def _map_holdings(section: dict) -> dict:
             continue
         stock_codes.append(
             {
-                "code": item.get("stockCode"),
-                "name": item.get("stockName"),
+                "code": item.get("stockCode") or item.get("code"),
+                "name": item.get("stockName") or item.get("name"),
                 "market": item.get("market"),
                 "original_code": None,
-                "ratio": item.get("ratio"),
+                "ratio": round(item["ratio"] * 100, 4)
+                if isinstance(item.get("ratio"), (float, int)) and 0 < item["ratio"] <= 1
+                else item.get("ratio"),
             }
         )
 
@@ -432,7 +434,7 @@ def _fmt_float4(value) -> Optional[str]:
 
 def _safe_float(value) -> Optional[float]:
     """Convert value to float, returning None on failure."""
-    if value is None or value == '' or value == '-':
+    if value is None or value == "" or value == "-":
         return None
     try:
         return float(value)

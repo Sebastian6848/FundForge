@@ -15,9 +15,9 @@ def test_clean_start_and_cache_round_trip(tmp_path):
 from unittest.mock import patch
 from fundforge.infrastructure.database.session import init_db
 from fundforge.infrastructure.cache.fund_list import FundListCache
-from fundforge.data.providers.eastmoney.funds import FundAPI
-from fundforge.data.providers.eastmoney.stocks import StockService
-from fundforge.market.service import MarketDataService
+from fundforge.data.providers.eastmoney.fund.funds import FundAPI
+from fundforge.data.cache.stocks import StockService
+from fundforge.data.markets.sectors import MarketDataService
 
 init_db()
 with patch.object(FundListCache, '_auto_refresh_if_stale'):

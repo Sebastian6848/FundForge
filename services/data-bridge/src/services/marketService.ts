@@ -2,8 +2,8 @@ import { cacheThrough, ttl } from '../core/cache.js';
 import { AppError, assertCode } from '../core/errors.js';
 import { ProviderChain } from '../core/providerChain.js';
 import type { ServiceResult } from '../types/common.js';
-import { StockSdkMarketProvider } from '../providers/stock-sdk/stockSdkMarketProvider.js';
-import { EastMoneyMarketProvider } from '../providers/eastmoney/eastmoneyMarketProvider.js';
+import { StockSdkMarketProvider } from '../providers/stock-sdk/index.js';
+import { EastMoneyMarketProvider } from '../providers/eastmoney/index.js';
 import type {
   ConstituentListDto,
   IndexListDto,

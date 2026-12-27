@@ -126,7 +126,7 @@ def _portfolio_holding_items(raw_holdings):
             code = _normalize_stock_code(item.get('code') or item.get('stock_code') or item.get('gpdm'))
             if not code:
                 continue
-            ratio_value = item.get('ratio') or item.get('position') or item.get('hold_ratio')
+            ratio_value = item.get('ratio', item.get('position', item.get('hold_ratio')))
             items.append(
                 {
                     **item,

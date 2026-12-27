@@ -185,7 +185,7 @@
       null,
       400,
       {
-        "error": "Invalid source. Use legacy, data_service, or auto.",
+        "error": "Invalid source. Use integrated, ths, legacy, data_service, or auto.",
         "success": false
       }
     ]

@@ -9,12 +9,15 @@ requires-python = ">=3.11"
 dependencies = [
     "akshare>=1.15,<2",
     "alembic>=1.14,<2",
+    "baostock==0.8.9",
+    "beautifulsoup4>=4.12,<5",
     "curl-cffi>=0.5",
     "flask>=3.1,<4",
     "flask-cors>=5",
     "python-dotenv>=1",
     "requests>=2.32",
     "sqlalchemy>=2.0.25,<3",
+    "yfinance>=0.2.54,<2",
 ]
 
 [dependency-groups]
@@ -23,6 +26,12 @@ dev = ["pytest>=8", "ruff>=0.12"]
 [project.scripts]
 fundforge-api = "apps.api.server:main"
 fundforge-worker = "apps.worker.main:main"
+fundforge-mcp = "fundforge.mcp_server:main"
+
+[project.optional-dependencies]
+mcp = [
+    "mcp>=1.12,<2",
+]
 
 [tool.setuptools]
 package-dir = {fundforge = "src/fundforge", apps = "apps"}

@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <div class="fund-screening">
     <!-- 顶部状态栏 -->
     <div class="screening-header">
@@ -1525,14 +1525,12 @@ export default {
 
 <style scoped>
 .fund-screening {
-  background: var(--glass-bg-card);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-xl);
-  box-shadow: var(--shadow-glass);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
   overflow: hidden;
-  min-height: calc(100vh - 140px);
+  min-height: calc(100vh - 120px);
   display: flex;
   flex-direction: column;
   color: var(--text-primary);
@@ -1647,7 +1645,7 @@ export default {
 
 .btn-stop-inline {
   padding: 5px 14px;
-  background: #fff;
+  background: var(--bg-surface);
   border: 1px solid #fa8c16;
   border-radius: 6px;
   color: #fa8c16;
@@ -1681,13 +1679,13 @@ export default {
 }
 
 .search-keyword-input:focus {
-  border-color: #1677ff;
+  border-color: var(--accent);
   box-shadow: 0 0 0 2px rgba(22, 119, 255, 0.1);
 }
 
 .btn-search-inline {
   padding: 8px 18px;
-  background: #1677ff;
+  background: var(--accent);
   color: #fff;
   border: none;
   border-radius: 8px;
@@ -1717,7 +1715,7 @@ export default {
   top: 100%;
   left: -28px;
   z-index: 300;
-  background: #fff;
+  background: var(--bg-surface);
   border: 1px solid #e0e0e0;
   border-radius: 8px;
   box-shadow: 0 8px 24px rgba(0,0,0,0.15);
@@ -1748,7 +1746,7 @@ export default {
 
 .sug-code {
   font-weight: 600;
-  color: #1677ff;
+  color: var(--accent);
   min-width: 60px;
 }
 
@@ -1814,19 +1812,15 @@ export default {
   align-items: center;
   justify-content: center;
   padding: 20px;
-  background: var(--glass-bg-overlay);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: var(--bg-overlay);
 }
 
 .update-dialog,
 .confirm-dialog {
-  background: var(--glass-bg-card-strong);
-  backdrop-filter: var(--glass-blur-lg);
-  -webkit-backdrop-filter: var(--glass-blur-lg);
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-xl);
-  box-shadow: var(--shadow-lg);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-modal);
   color: var(--text-primary);
 }
 
@@ -2113,7 +2107,7 @@ export default {
   min-width: 140px;
   max-height: 280px;
   overflow-y: auto;
-  background: white;
+  background: var(--bg-surface);
   border: 1px solid #e5e7eb;
   border-radius: 8px;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
@@ -2220,14 +2214,14 @@ export default {
 .results-table .sticky-col {
   position: sticky;
   left: 0;
-  background: white;
+  background: var(--bg-surface);
   z-index: 1;
 }
 
 .results-table .sticky-col-2 {
   position: sticky;
   left: 70px;
-  background: white;
+  background: var(--bg-surface);
   z-index: 1;
 }
 
@@ -2248,7 +2242,7 @@ export default {
 
 .fund-code {
   font-family: monospace;
-  color: #1677ff;
+  color: var(--accent);
   font-weight: 600;
 }
 
@@ -2414,7 +2408,7 @@ export default {
   width: 40px;
   height: 40px;
   border-width: 3px;
-  border-color: #1677ff;
+  border-color: var(--accent);
   border-top-color: transparent;
   margin-bottom: 16px;
 }
@@ -2500,7 +2494,7 @@ export default {
 
 .type-count {
   font-size: 11px;
-  color: #1677ff;
+  color: var(--accent);
   font-weight: 600;
   margin-left: 4px;
 }
@@ -2553,13 +2547,13 @@ export default {
   border: 1px solid #b3d4ff;
   border-radius: 16px;
   font-size: 12px;
-  color: #1677ff;
+  color: var(--accent);
   cursor: pointer;
 }
 
 .type-tag-selected:hover {
   background: #e6f0ff;
-  border-color: #1677ff;
+  border-color: var(--accent);
 }
 
 /* ====== 标签筛选区 ====== */
@@ -2586,7 +2580,7 @@ export default {
 /* 展开/收起按钮 */
 .zone-expand-btn {
   font-size: 11px;
-  color: #1677ff;
+  color: var(--accent);
   background: none;
   border: none;
   cursor: pointer;
@@ -2699,7 +2693,7 @@ export default {
   padding: 4px 8px;
   font-size: 12px;
   border-radius: 6px;
-  background: #fff;
+  background: var(--bg-surface);
 }
 
 /* 高级筛选区 */
@@ -2886,12 +2880,10 @@ export default {
 .dropdown-menu,
 .type-dropdown,
 .search-dropdown {
-  background: var(--glass-bg-card-strong);
-  backdrop-filter: var(--glass-blur-lg);
-  -webkit-backdrop-filter: var(--glass-blur-lg);
-  border: 1px solid var(--glass-border);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
   border-radius: var(--radius-md);
-  box-shadow: var(--shadow-lg);
+  box-shadow: var(--shadow-popover);
   color: var(--text-primary);
 }
 
@@ -2931,12 +2923,12 @@ export default {
 }
 
 .type-cat-header.all {
-  color: #1677ff;
+  color: var(--accent);
   background: #f0f5ff;
 }
 
 .type-cat-header.partial {
-  color: #1677ff;
+  color: var(--accent);
 }
 
 .cat-check {
@@ -2953,8 +2945,8 @@ export default {
 
 .type-cat-header.all .cat-check,
 .type-cat-header.partial .cat-check {
-  background: #1677ff;
-  border-color: #1677ff;
+  background: var(--accent);
+  border-color: var(--accent);
   color: #fff;
 }
 
@@ -2980,14 +2972,14 @@ export default {
 }
 
 .type-item-label:hover {
-  border-color: #1677ff;
-  color: #1677ff;
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 .type-item-label.active {
   background: #f0f5ff;
-  border-color: #1677ff;
-  color: #1677ff;
+  border-color: var(--accent);
+  color: var(--accent);
   font-weight: 500;
 }
 

@@ -2,8 +2,8 @@ import { cacheThrough, ttl } from '../core/cache.js';
 import { AppError, assertCode } from '../core/errors.js';
 import { ProviderChain } from '../core/providerChain.js';
 import type { StockReferenceDto } from '../models/stock.js';
-import { EastMoneyStockProvider } from '../providers/eastmoney/eastmoneyStockProvider.js';
-import { TencentStockProvider } from '../providers/tencent/tencentStockProvider.js';
+import { EastMoneyStockProvider } from '../providers/eastmoney/index.js';
+import { TencentStockProvider } from '../providers/tencent/index.js';
 import type { ProviderChainResult, StockProvider } from '../providers/types.js';
 import type { ServiceResult } from '../types/common.js';
 
@@ -23,8 +23,8 @@ export async function getStockReference(code: string): Promise<ServiceResult<Sto
 
 function assertStockCode(value: string | undefined): string {
   const code = assertCode(value, 'code')
-    .replace(/^(sh|sz|hk)/i, '')
-    .replace(/\.(SH|SZ|HK)$/i, '');
+    .replace(/^(sh|sz|bj|hk)/i, '')
+    .replace(/\.(SH|SZ|BJ|HK)$/i, '');
   if (!/^\d{5,6}$/.test(code)) {
     throw new AppError('INVALID_ARGUMENT', 'Stock code must be a 5-digit HK code or 6-digit A-share code', 400, { code: value });
   }

@@ -27,7 +27,7 @@ export class EastMoneyStockProvider implements StockProvider {
       code: stockCode,
       name: toStringValue(record.f58 || record.f14 || stockCode),
       market,
-      symbol: market === 'SH' ? `sh${stockCode}` : market === 'SZ' ? `sz${stockCode}` : stockCode,
+      symbol: ['SH', 'SZ', 'BJ'].includes(market) ? market.toLowerCase() + stockCode : stockCode,
       industry: emptyToNull(record.f127),
       region: emptyToNull(record.f128),
       concepts: splitConcepts(record.f129),
@@ -36,13 +36,14 @@ export class EastMoneyStockProvider implements StockProvider {
 }
 
 function normalizeStockCode(code: string): string {
-  return code.trim().replace(/^(sh|sz|hk)/i, '').replace(/\.(SH|SZ|HK)$/i, '');
+  return code.trim().replace(/^(sh|sz|bj|hk)/i, '').replace(/\.(SH|SZ|BJ|HK)$/i, '');
 }
 
 function toEastMoneySecid(code: string): string {
   if (/^\d{5}$/.test(code)) {
     return `116.${code}`;
   }
+  if (/^920/.test(code)) return `0.${code}`;
   if (/^6|^9/.test(code)) {
     return `1.${code}`;
   }
@@ -53,6 +54,7 @@ function inferMarket(rawMarket: string, code: string): string {
   if (rawMarket === '116' || /^\d{5}$/.test(code)) {
     return 'HK';
   }
+  if (/^(920|4|8)/.test(code)) return 'BJ';
   if (rawMarket === '1' || /^6|^9/.test(code)) {
     return 'SH';
   }

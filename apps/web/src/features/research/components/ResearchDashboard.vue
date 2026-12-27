@@ -13,12 +13,14 @@
       </div>
     </div>
 
-    <SegmentedControl
-      v-model="activeTab"
-      :items="tabs"
-      aria-label="投研看板标签"
-      size="md"
-    />
+    <div class="research-tabs">
+      <SegmentedControl
+        v-model="activeTab"
+        :items="tabs"
+        aria-label="投研看板标签"
+        size="sm"
+      />
+    </div>
 
     <div v-if="loading" class="state-card">正在加载投研数据...</div>
     <div v-else-if="error" class="state-card error">{{ error }}</div>
@@ -560,14 +562,12 @@ export default {
 
 <style scoped>
 .research-dashboard {
-  background: var(--glass-bg-card);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-xl);
-  box-shadow: var(--shadow-glass);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
   overflow: hidden;
-  min-height: calc(100vh - 140px);
+  min-height: calc(100vh - 120px);
   color: var(--text-primary);
 }
 
@@ -576,78 +576,55 @@ export default {
   justify-content: space-between;
   align-items: center;
   gap: 16px;
-  padding: 20px 24px;
-  border-bottom: 1px solid var(--glass-border-subtle);
+  padding: 18px 20px 14px;
+  border-bottom: 1px solid var(--border-subtle);
 }
 
-.research-header h2 { margin: 0 0 4px; font-size: 20px; font-weight: 700; color: var(--text-primary); }
-.research-header p { margin: 0; color: var(--text-secondary); font-size: 13px; }
-.header-actions { display: flex; align-items: center; gap: 12px; }
+.research-header h2 { margin: 0 0 2px; font-size: 17px; font-weight: 700; color: var(--text-primary); }
+.research-header p { margin: 0; color: var(--text-secondary); font-size: 12.5px; }
+.header-actions { display: flex; align-items: center; gap: 10px; }
 .updated-time { color: var(--text-tertiary); font-size: 12px; font-variant-numeric: tabular-nums; }
 
 .refresh-btn {
   border: none;
-  border-radius: var(--radius-pill);
-  background: var(--accent-navy);
+  border-radius: var(--radius-md);
+  background: var(--accent);
   color: var(--text-inverse);
-  padding: 8px 18px;
+  height: 32px;
+  padding: 0 14px;
   font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: background-color 0.14s ease;
 }
 
-.refresh-btn:hover:not(:disabled) { background: var(--accent-navy-hover); transform: translateY(-1px); }
+.refresh-btn:hover:not(:disabled) { background: var(--accent-hover); }
 .refresh-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
-.tab-bar {
-  display: inline-flex;
-  gap: 4px;
-  margin: 16px 24px 0;
-  padding: 4px;
-  background: var(--glass-bg-subtle);
-  border: 1px solid var(--glass-border-subtle);
-  border-radius: var(--radius-pill);
+.research-tabs {
+  padding: 14px 20px 0;
 }
 
-.tab-btn {
-  border: none;
-  background: transparent;
-  color: var(--text-secondary);
-  border-radius: var(--radius-pill);
-  padding: 8px 16px;
-  font-size: 13px;
-  cursor: pointer;
-  font-weight: 500;
-  transition: all 0.18s ease;
-}
-
-.tab-btn:hover { background: var(--glass-bg-hover); color: var(--text-primary); }
-.tab-btn.active { background: var(--accent-navy); color: var(--text-inverse); font-weight: 600; box-shadow: var(--shadow-sm); }
-
-.tab-section { padding: 18px 24px 26px; }
+.tab-section { padding: 16px 20px 22px; }
 
 .state-card {
-  margin: 24px; padding: 48px; text-align: center;
-  color: var(--text-secondary); border: 1px solid var(--glass-border-subtle);
-  border-radius: var(--radius-lg); background: var(--glass-bg-subtle);
+  margin: 20px; padding: 48px; text-align: center;
+  color: var(--text-secondary); border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg); background: var(--bg-subtle);
 }
-.state-card.error { color: var(--up-color); background: var(--up-bg); border-color: var(--up-border); }
+.state-card.error { color: var(--up); background: var(--up-soft); border-color: var(--up-border); }
 
-.metric-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 12px; margin-bottom: 18px; }
+.metric-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 12px; margin-bottom: 16px; }
 
 .metric-card {
-  border: 1px solid var(--glass-border-subtle);
+  border: 1px solid var(--border-default);
   border-radius: var(--radius-md);
-  padding: 15px 16px;
-  background: var(--glass-bg-subtle);
-  box-shadow: var(--shadow-sm);
-  transition: transform 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
+  padding: 14px 16px;
+  background: var(--bg-subtle);
 }
-.metric-card:hover { transform: translateY(-2px); border-color: var(--glass-border-strong); background: var(--glass-bg-hover); }
 
 .metric-label { display: block; color: var(--text-secondary); font-size: 12px; font-weight: 500; margin-bottom: 6px; }
-.metric-card strong { display: block; font-size: 24px; font-weight: 700; line-height: 1.2; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.metric-card strong { display: block; font-size: 22px; font-weight: 700; line-height: 1.25; color: var(--text-primary); font-variant-numeric: tabular-nums; }
 .metric-card small { color: var(--text-tertiary); font-size: 11.5px; }
 
 .split-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
@@ -739,10 +716,10 @@ export default {
 
 .sector-toast {
   position: fixed; top: 24px; left: 50%; transform: translateX(-50%); z-index: 2000;
-  display: flex; align-items: center; gap: 10px; padding: 12px 20px;
-  background: var(--glass-bg-card-strong); backdrop-filter: var(--glass-blur-lg);
-  border: 1px solid var(--glass-border); border-radius: var(--radius-pill);
-  box-shadow: var(--shadow-lg); font-size: 13.5px; color: var(--text-primary); white-space: nowrap;
+  display: flex; align-items: center; gap: 10px; padding: 10px 18px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default); border-radius: var(--radius-md);
+  box-shadow: var(--shadow-popover); font-size: 13px; color: var(--text-primary); white-space: nowrap;
 }
 .toast-icon { font-size: 15px; }
 .toast-close {

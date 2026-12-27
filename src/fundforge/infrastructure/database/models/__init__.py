@@ -3,6 +3,7 @@ from .base import Base
 from .funds import (
     FundBasicInfo,
     FundDetailSnapshot,
+    FundDisclosure,
     FundEstimate,
     FundExtraData,
     FundNavHistory,
@@ -36,4 +37,5 @@ __all__ = [
     'FundWatchlistGroup',
     'FundWatchlist',
     'FundDetailSnapshot',
+    "FundDisclosure",
 ]

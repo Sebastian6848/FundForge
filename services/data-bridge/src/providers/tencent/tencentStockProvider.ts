@@ -64,6 +64,7 @@ function toQtCode(code: string): string | null {
     // HK stocks — Tencent qt.gtimg.cn does not support them
     return null;
   }
+  if (/^920/.test(normalized)) return `bj${normalized}`;
   if (/^6|^9/.test(normalized)) {
     return `sh${normalized}`;
   }

@@ -2,17 +2,7 @@
 <template>
   <div class="sector-rank-container">
     <div class="section-header">
-      <div style="display:flex;align-items:center;gap:8px;min-width:0;">
-        <span class="ui-icon-badge is-mint" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="3" y="3" width="7" height="7" rx="1.5" />
-            <rect x="14" y="3" width="7" height="7" rx="1.5" />
-            <rect x="3" y="14" width="7" height="7" rx="1.5" />
-            <rect x="14" y="14" width="7" height="7" rx="1.5" />
-          </svg>
-        </span>
-        <h3>行业板块排行</h3>
-      </div>
+      <h3>行业板块排行</h3>
       <input
         v-model.trim="keyword"
         class="search-input header-search"
@@ -412,13 +402,11 @@ export default {
 
 <style scoped>
 .sector-rank-container {
-  background: var(--glass-bg-card);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
-  border: 1px solid var(--glass-border);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
   border-radius: var(--radius-lg);
-  padding: 16px;
-  box-shadow: var(--shadow-glass);
+  padding: 14px 16px;
+  box-shadow: var(--shadow-card);
 }
 
 .section-header {
@@ -632,9 +620,13 @@ export default {
   font-variant-numeric: tabular-nums;
 }
 
-.sector-item:nth-child(1) .sector-rank { background: linear-gradient(135deg, #f6c95c, #e59624); border-color: transparent; color: #fff; }
-.sector-item:nth-child(2) .sector-rank { background: linear-gradient(135deg, #c2ccd8, #94a3b8); border-color: transparent; color: #fff; }
-.sector-item:nth-child(3) .sector-rank { background: linear-gradient(135deg, #e0a672, #b87333); border-color: transparent; color: #fff; }
+.sector-item:nth-child(1) .sector-rank,
+.sector-item:nth-child(2) .sector-rank,
+.sector-item:nth-child(3) .sector-rank {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
 
 .sector-info { flex: 1; min-width: 0; }
 .sector-name { font-size: 13px; font-weight: 600; color: var(--text-primary); margin-bottom: 1px; }
@@ -773,9 +765,7 @@ export default {
   align-items: center;
   justify-content: center;
   padding: 32px;
-  background: var(--glass-bg-overlay);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: var(--bg-overlay);
 }
 
 .sector-modal {
@@ -783,13 +773,11 @@ export default {
   height: min(760px, 88vh);
   display: flex;
   flex-direction: column;
-  padding: 22px;
-  border-radius: var(--radius-xl);
-  background: var(--glass-bg-card-strong);
-  backdrop-filter: var(--glass-blur-lg);
-  -webkit-backdrop-filter: var(--glass-blur-lg);
-  border: 1px solid var(--glass-border);
-  box-shadow: var(--shadow-lg);
+  padding: 20px;
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  box-shadow: var(--shadow-modal);
   overflow: hidden;
 }
 

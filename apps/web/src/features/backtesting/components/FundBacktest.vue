@@ -475,6 +475,7 @@ import { ref, computed, watch, onMounted, onUnmounted, nextTick, h } from 'vue'
 import * as echarts from '../../../shared/charts'
 import { backtestAPI } from '../api'
 import FundSearch from '../../funds/components/FundSearch.vue'
+import { baseAxisLabel, baseLegend, baseSplitLine, baseTooltip, getChartPalette, useIsDark } from '../../../shared/chartTheme'
 
 const MoneyField = {
   props: ['modelValue', 'label', 'disabled'],
@@ -529,6 +530,7 @@ export default {
   },
   setup(props) {
     const today = new Date().toISOString().slice(0, 10)
+    const isDark = useIsDark()
     const threeYearsAgo = new Date(Date.now() - 3 * 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
     const currentFundCode = ref(props.fundCode || '')
     const currentFundName = ref('')
@@ -572,6 +574,7 @@ export default {
     })
 
     watch(chartType, () => updateChart())
+    watch(isDark, () => updateChart())
     watch(result, async val => {
       if (val) {
         await nextTick()
@@ -954,73 +957,85 @@ export default {
         if (signal?.type === 'sell') sellPoints.push({ coord: [index, item.nav], value: '卖' })
       })
 
+      const dark = isDark.value
+      const p = getChartPalette(dark)
       const series = [
         {
           name: '单位净值',
           type: 'line',
           data: timeline.map(item => item.nav),
           yAxisIndex: 0,
-          smooth: true,
-          lineStyle: { color: '#e53935', width: 2 },
-          itemStyle: { color: '#e53935' },
+          smooth: false,
+          symbol: 'none',
+          lineStyle: { color: p.primary, width: 2 },
+          itemStyle: { color: p.primary },
           markPoint: {
-            symbolSize: 34,
+            symbolSize: 28,
             data: [
-              ...buyPoints.map(p => ({ ...p, itemStyle: { color: '#16a34a' } })),
-              ...sellPoints.map(p => ({ ...p, itemStyle: { color: '#f59e0b' } }))
+              ...buyPoints.map(pt => ({ ...pt, itemStyle: { color: p.down } })),
+              ...sellPoints.map(pt => ({ ...pt, itemStyle: { color: p.up } }))
             ],
-            label: { color: '#fff', fontWeight: 'bold' }
+            label: { color: '#fff', fontWeight: 600, fontSize: 11 }
           }
         }
       ]
 
       if (chartType.value === 'asset') {
-        const investedColor = '#64748b'
-        const assetColor = '#1677ff'
         series.push(
           {
             name: '累计投入',
             type: 'line',
             data: timeline.map(item => item.invested),
             yAxisIndex: 1,
-            lineStyle: { color: investedColor, width: 1.5 },
-            itemStyle: { color: investedColor }
+            symbol: 'none',
+            lineStyle: { color: p.muted, width: 1.5, type: 'dashed' },
+            itemStyle: { color: p.muted }
           },
           {
             name: '总资产',
             type: 'line',
             data: timeline.map(item => item.total_asset),
             yAxisIndex: 1,
-            lineStyle: { color: assetColor, width: 2 },
-            itemStyle: { color: assetColor }
+            symbol: 'none',
+            lineStyle: { color: p.secondary, width: 2 },
+            itemStyle: { color: p.secondary }
           }
         )
       } else {
-        const returnColor = '#1677ff'
         series.push({
           name: '累计收益率',
           type: 'line',
           data: timeline.map(item => item.return_rate),
           yAxisIndex: 1,
-          lineStyle: { color: returnColor, width: 2 },
-          itemStyle: { color: returnColor }
+          symbol: 'none',
+          lineStyle: { color: p.secondary, width: 2 },
+          itemStyle: { color: p.secondary }
         })
       }
 
       chartInstance.setOption({
-        tooltip: { trigger: 'axis' },
-        legend: { top: 8 },
-        grid: { left: 48, right: 58, top: 54, bottom: 42 },
-        xAxis: { type: 'category', data: dates, axisLabel: { formatter: v => v.slice(5) } },
+        backgroundColor: 'transparent',
+        tooltip: baseTooltip(dark),
+        legend: baseLegend(dark, { top: 4, bottom: undefined }),
+        grid: { left: 48, right: 58, top: 44, bottom: 42 },
+        xAxis: {
+          type: 'category',
+          data: dates,
+          axisLine: { lineStyle: { color: p.axisLine } },
+          axisTick: { show: false },
+          axisLabel: baseAxisLabel(dark, { formatter: v => v.slice(5) })
+        },
         yAxis: [
-          { type: 'value', name: '净值', scale: true },
+          { type: 'value', name: '净值', scale: true, nameTextStyle: { color: p.textMuted, fontSize: 11 }, axisLabel: baseAxisLabel(dark), splitLine: baseSplitLine(dark) },
           {
             type: 'value',
             name: chartType.value === 'asset' ? '金额' : '收益率',
-            axisLabel: { formatter: chartType.value === 'asset' ? v => `${Math.round(v / 1000)}k` : '{value}%' }
+            nameTextStyle: { color: p.textMuted, fontSize: 11 },
+            splitLine: { show: false },
+            axisLabel: baseAxisLabel(dark, { formatter: chartType.value === 'asset' ? v => `${Math.round(v / 1000)}k` : '{value}%' })
           }
         ],
-        dataZoom: [{ type: 'inside' }, { height: 18, bottom: 10 }],
+        dataZoom: [{ type: 'inside' }, { height: 16, bottom: 8 }],
         series
       }, true)
     }
@@ -1122,13 +1137,11 @@ export default {
 }
 
 .page-title {
-  padding: 20px 24px;
-  border-radius: var(--radius-xl);
-  background: var(--glass-bg-card);
-  backdrop-filter: var(--glass-blur-lg);
-  -webkit-backdrop-filter: var(--glass-blur-lg);
-  border: 1px solid var(--glass-border);
-  box-shadow: var(--shadow-glass);
+  padding: 18px 20px;
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  box-shadow: var(--shadow-card);
   color: var(--text-primary);
 }
 
@@ -1158,12 +1171,10 @@ export default {
 .stats-panel,
 .trades-panel,
 .params-panel {
-  background: var(--glass-bg-card);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
-  border: 1px solid var(--glass-border);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
   border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-glass);
+  box-shadow: var(--shadow-card);
 }
 
 .fund-picker { margin-top: 16px; padding: 18px 20px; }
@@ -1214,10 +1225,8 @@ export default {
 
 .strategy-card:hover:not(.disabled),
 .strategy-card.active {
-  border-color: var(--accent-primary-border);
-  background: var(--tint-ice);
-  box-shadow: var(--shadow-md);
-  transform: translateY(-2px);
+  border-color: var(--accent-border);
+  background: var(--bg-active);
 }
 
 .strategy-card.disabled { color: var(--text-tertiary); cursor: not-allowed; opacity: 0.6; }

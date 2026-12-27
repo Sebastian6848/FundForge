@@ -1,6 +1,14 @@
 import api from '../../shared/api/client'
 
 export const fundAPI = {
+  getHoldings(code, reportDate) {
+    return api.get(`/fund/${code}/holdings`, { params: { report_date: reportDate } })
+  },
+
+  getRankings(params) {
+    return api.get("/fund/rankings", { params })
+  },
+
   // 搜索基金
   searchFunds(keyword) {
     return api.get(`/fund/search?q=${encodeURIComponent(keyword)}`)

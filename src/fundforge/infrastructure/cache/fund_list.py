@@ -9,25 +9,20 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List
 
-import requests
-
 from fundforge.core.settings import FUND_LIST_CACHE
 
 
 class FundListCache:
     """基金列表本地缓存"""
 
-    def __init__(self, cache_file: str | Path = FUND_LIST_CACHE):
+    def __init__(self, cache_file: str | Path = FUND_LIST_CACHE, *, auto_refresh=True):
         self.cache_file = Path(cache_file)
         self.fund_list: List[Dict[str, Any]] = []
         self.last_update: str = ""
-        self.headers = {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-            'Referer': 'https://fund.eastmoney.com/',
-        }
         self._load_cache()
         # 如果缓存超过30天，启动时自动更新
-        self._auto_refresh_if_stale()
+        if auto_refresh:
+            self._auto_refresh_if_stale()
 
     def _load_cache(self):
         """从本地文件加载缓存"""
@@ -88,35 +83,11 @@ class FundListCache:
         print("[FundListCache] 开始从API获取基金列表...")
 
         try:
-            # 天天基金全部基金列表API
-            url = "http://fund.eastmoney.com/js/fundcode_search.js"
-            response = requests.get(url, headers=self.headers, timeout=30)
-
-            if response.status_code != 200:
-                return {"success": False, "error": f"API请求失败: {response.status_code}"}
-
-            content = response.text
-
-            # 解析 JS 格式: var r = [["000001","HXCZHH","华夏成长混合","混合型-偏股","HUAXIACHENGZHANGHUNHE"],...]
-            match = re.search(r'var\s+r\s*=\s*(\[[\s\S]*?\]);', content)
-            if not match:
-                return {"success": False, "error": "无法解析API返回数据"}
-
-            raw_list = json.loads(match.group(1))
-
-            # 转换为标准格式
-            self.fund_list = []
-            for item in raw_list:
-                if len(item) >= 5:
-                    fund = {
-                        'CODE': item[0],  # 基金代码
-                        'SHORTNAME': item[1],  # 基金简称拼音
-                        'NAME': item[2],  # 基金名称
-                        'TYPE': item[3],  # 基金类型
-                        'PINYIN': item[4],  # 全拼
-                    }
-                    self.fund_list.append(fund)
-
+            from fundforge.data.providers.eastmoney.api import catalog
+            result = catalog.fetch()
+            if not result["success"]:
+                return result
+            self.fund_list = result["funds"]
             self.last_update = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
             self._save_cache()
 
@@ -179,9 +150,22 @@ class FundListCache:
 _fund_list_cache = None
 
 
-def get_fund_list_cache() -> FundListCache:
+def get_fund_list_cache(*, cached_only=False) -> FundListCache:
     """获取基金列表缓存单例"""
     global _fund_list_cache
     if _fund_list_cache is None:
+        if cached_only:
+            return FundListCache(auto_refresh=False)
         _fund_list_cache = FundListCache()
     return _fund_list_cache
+
+
+def load_fund_types():
+    """Read local fund types without starting a network refresh."""
+    try:
+        if FUND_LIST_CACHE.exists():
+            data = json.loads(FUND_LIST_CACHE.read_text(encoding="utf-8"))
+            return {row["CODE"]: row.get("TYPE") for row in data.get("funds", []) if row.get("CODE")}
+    except Exception as exc:
+        print(f"Error loading fund type cache: {exc}")
+    return {}

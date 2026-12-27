@@ -2,12 +2,13 @@ from datetime import datetime
 
 from sqlalchemy.orm import Session
 
-from fundforge.core.json import _json_dumps, _json_loads
+from fundforge.core.json import _json_loads
+from fundforge.data.cache.disclosures import cached_report
+from fundforge.data.pipelines.valuation import _estimate_is_after_nav, _value_to_string
 from fundforge.funds.industry import (
     _enhance_portfolio_industries,
     _upsert_fund_industry_tag,
 )
-from fundforge.funds.valuation import _estimate_is_after_nav, _value_to_string
 from fundforge.infrastructure.database.models import (
     FundBasicInfo,
     FundEstimate,
@@ -64,7 +65,11 @@ def _build_cached_response(db: Session, fund_code: str):
             'estimate_time': estimate.estimate_time,
         }
 
-    if portfolio:
+    report = cached_report(db, fund_code)
+    if report:
+        data['portfolio'] = _enhance_portfolio_industries(db, report)
+        data['fund_industry_tag'] = data['portfolio'].get('industry_tag')
+    elif portfolio:
         data['portfolio'] = _enhance_portfolio_industries(
             db,
             {
@@ -118,89 +123,3 @@ def _save_risk_metrics(db: Session, fund_code: str, risk_metrics: dict):
             fund_code=fund_code, **{k: v for k, v in risk_metrics.items() if hasattr(FundRiskMetrics, k)}
         )
         db.add(risk_record)
-
-
-def _save_fund_data_to_db(db: Session, fund_code: str, data: dict):
-    """保存基金数据到数据库"""
-    try:
-        # 保存基本信息
-        basic_info = data.get('basic_info', {})
-        performance = data.get('performance', {})
-        # 解析收益率用于排序
-        return_1y_val = None
-        try:
-            return_1y_val = (
-                float(performance.get('1_year_return')) if performance.get('1_year_return') else None
-            )
-        except (ValueError, TypeError):
-            pass
-
-        basic_record = db.query(FundBasicInfo).filter(FundBasicInfo.fund_code == fund_code).first()
-        if basic_record:
-            basic_record.fund_name = basic_info.get('fund_name', '')
-            basic_record.fund_type = basic_info.get('fund_type', '')
-            basic_record.return_1y = return_1y_val
-            basic_record.basic_json = _json_dumps(basic_info)
-            basic_record.performance_json = _json_dumps(performance)
-            basic_record.updated_time = datetime.now()
-        else:
-            basic_record = FundBasicInfo(
-                fund_code=fund_code,
-                fund_name=basic_info.get('fund_name', ''),
-                fund_type=basic_info.get('fund_type', ''),
-                return_1y=return_1y_val,
-                basic_json=_json_dumps(basic_info),
-                performance_json=_json_dumps(performance),
-            )
-            db.add(basic_record)
-
-        # 保存走势数据
-        trend_record = db.query(FundTrend).filter(FundTrend.fund_code == fund_code).first()
-        if trend_record:
-            trend_record.net_worth_trend_json = _json_dumps(data.get('net_worth_trend', []))
-            trend_record.accumulated_net_worth_json = _json_dumps(data.get('accumulated_net_worth', []))
-            trend_record.position_trend_json = _json_dumps(data.get('position_trend', []))
-            trend_record.total_return_trend_json = _json_dumps(data.get('total_return_trend', []))
-            trend_record.ranking_trend_json = _json_dumps(data.get('ranking_trend', []))
-            trend_record.ranking_percentage_json = _json_dumps(data.get('ranking_percentage', []))
-            trend_record.scale_fluctuation_json = _json_dumps(data.get('scale_fluctuation', {}))
-            trend_record.updated_time = datetime.now()
-        else:
-            trend_record = FundTrend(
-                fund_code=fund_code,
-                net_worth_trend_json=_json_dumps(data.get('net_worth_trend', [])),
-                accumulated_net_worth_json=_json_dumps(data.get('accumulated_net_worth', [])),
-                position_trend_json=_json_dumps(data.get('position_trend', [])),
-                total_return_trend_json=_json_dumps(data.get('total_return_trend', [])),
-                ranking_trend_json=_json_dumps(data.get('ranking_trend', [])),
-                ranking_percentage_json=_json_dumps(data.get('ranking_percentage', [])),
-                scale_fluctuation_json=_json_dumps(data.get('scale_fluctuation', {})),
-            )
-            db.add(trend_record)
-
-        # 保存额外数据
-        extra_record = db.query(FundExtraData).filter(FundExtraData.fund_code == fund_code).first()
-        if extra_record:
-            extra_record.holder_structure_json = _json_dumps(data.get('holder_structure', {}))
-            extra_record.asset_allocation_json = _json_dumps(data.get('asset_allocation', {}))
-            extra_record.performance_evaluation_json = _json_dumps(data.get('performance_evaluation', {}))
-            extra_record.fund_managers_json = _json_dumps(data.get('fund_managers', []))
-            extra_record.subscription_redemption_json = _json_dumps(data.get('subscription_redemption', {}))
-            extra_record.same_type_funds_json = _json_dumps(data.get('same_type_funds', []))
-            extra_record.updated_time = datetime.now()
-        else:
-            extra_record = FundExtraData(
-                fund_code=fund_code,
-                holder_structure_json=_json_dumps(data.get('holder_structure', {})),
-                asset_allocation_json=_json_dumps(data.get('asset_allocation', {})),
-                performance_evaluation_json=_json_dumps(data.get('performance_evaluation', {})),
-                fund_managers_json=_json_dumps(data.get('fund_managers', [])),
-                subscription_redemption_json=_json_dumps(data.get('subscription_redemption', {})),
-                same_type_funds_json=_json_dumps(data.get('same_type_funds', [])),
-            )
-            db.add(extra_record)
-
-        db.commit()
-    except Exception as e:
-        db.rollback()
-        print(f"Error saving fund data to db: {e}")

@@ -1,15 +1,15 @@
 import json
 
 from fundforge.core.errors import ServiceError
-from fundforge.funds.codes import _normalize_fund_code
-from fundforge.funds.valuation import (
+from fundforge.data.gateway import gateway
+from fundforge.data.pipelines.valuation import (
     _estimate_is_after_nav,
     _normalize_date,
-    _refresh_single_fund_estimate,
     _trend_daily_return,
     _upsert_fund_estimate,
     _value_to_string,
 )
+from fundforge.funds.codes import _normalize_fund_code
 from fundforge.infrastructure.database.models import (
     FundEstimate,
     FundTrend,
@@ -139,7 +139,7 @@ def add_to_watchlist(db, data):
             try:
                 estimate_db = SessionLocal()
                 try:
-                    estimate_result = _refresh_single_fund_estimate(estimate_db, fund_code)
+                    estimate_result = gateway.refresh_estimate(estimate_db, fund_code)
                     estimate_db.commit()
                 finally:
                     estimate_db.close()
@@ -352,7 +352,7 @@ def refresh_watchlist_estimates(db):
 
     for fund_code in fund_codes:
         try:
-            result = _refresh_single_fund_estimate(db, fund_code)
+            result = gateway.refresh_estimate(db, fund_code)
             if result:
                 updated_count += 1
                 results.append(result)

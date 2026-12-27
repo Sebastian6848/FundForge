@@ -1,13 +1,14 @@
 <template>
   <div
     ref="trackRef"
-    class="lg-segmented"
+    class="ff-segmented"
     role="tablist"
     :aria-label="ariaLabel"
-    :class="[`lg-segmented--${size}`, { 'lg-segmented--block': block }]"
+    :class="[`ff-segmented--${size}`, { 'ff-segmented--block': block }]"
+    @click.stop
   >
     <span
-      class="lg-segmented-thumb"
+      class="ff-segmented-thumb"
       aria-hidden="true"
       :style="thumbStyle"
     ></span>
@@ -17,9 +18,9 @@
       type="button"
       role="tab"
       :aria-selected="modelValue === item.value"
-      class="lg-segmented-item"
+      class="ff-segmented-item"
       :class="{ 'is-active': modelValue === item.value }"
-      @click="select(item.value)"
+      @click.stop="select(item.value)"
     >
       <slot name="item" :item="item" :active="modelValue === item.value">
         {{ item.label }}
@@ -40,7 +41,7 @@ const props = withDefaults(defineProps<{
   modelValue: string
   items: SegmentedItem[]
   ariaLabel?: string
-  size?: 'sm' | 'md'
+  size?: 'xs' | 'sm' | 'md'
   block?: boolean
 }>(), {
   ariaLabel: '切换选项',
@@ -66,17 +67,17 @@ const thumbStyle = computed(() => ({
   width: `${thumbWidth.value}px`,
   opacity: thumbWidth.value > 0 ? 1 : 0,
   transition: ready.value
-    ? 'transform 0.34s cubic-bezier(0.28, 1.18, 0.38, 1), width 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.16s ease'
+    ? 'transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), width 0.2s cubic-bezier(0.22, 1, 0.36, 1)'
     : 'none'
 }))
 
 const measure = () => {
   const track = trackRef.value
   if (!track) return
-  const buttons = track.querySelectorAll<HTMLButtonElement>('.lg-segmented-item')
+  const buttons = track.querySelectorAll<HTMLButtonElement>('.ff-segmented-item')
   const activeBtn = buttons[activeIndex.value]
   if (!activeBtn) return
-  thumbLeft.value = activeBtn.offsetLeft - 4
+  thumbLeft.value = activeBtn.offsetLeft - 3
   thumbWidth.value = activeBtn.offsetWidth
 }
 
@@ -111,118 +112,95 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-.lg-segmented {
+.ff-segmented {
   position: relative;
   display: inline-flex;
   align-items: center;
-  padding: 4px;
-  border-radius: var(--radius-pill);
-  background-color: var(--lg-segment-track);
-  background-image: var(--lg-rim, none);
-  background-size: 100% 100%;
-  backdrop-filter: blur(18px) saturate(var(--lg-field-saturate, 2.1)) brightness(var(--lg-field-gain, 1.05));
-  -webkit-backdrop-filter: blur(18px) saturate(var(--lg-field-saturate, 2.1)) brightness(var(--lg-field-gain, 1.05));
-  box-shadow: var(--shadow-field);
+  padding: 3px;
+  border-radius: var(--radius-md);
+  background: var(--bg-muted);
   user-select: none;
   -webkit-user-select: none;
-  touch-action: manipulation;
-  isolation: isolate;
+  flex-shrink: 0;
 }
 
-.lg-segmented--block {
+.ff-segmented--block {
   display: flex;
   width: 100%;
 }
 
-.lg-segmented--block .lg-segmented-item {
+.ff-segmented--block .ff-segmented-item {
   flex: 1;
 }
 
-.lg-segmented-thumb {
+.ff-segmented-thumb {
   position: absolute;
-  top: 4px;
-  bottom: 4px;
-  left: 4px;
-  border-radius: var(--radius-pill);
-  background: var(--lg-segment-thumb);
-  box-shadow:
-    0 5px 14px rgba(20, 40, 80, 0.14),
-    0 1px 3px rgba(20, 40, 80, 0.08),
-    inset 0 1.5px 0 rgba(255, 255, 255, 1),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.5);
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  border-radius: calc(var(--radius-md) - 2px);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-control);
   pointer-events: none;
   z-index: 0;
-  will-change: transform, width;
 }
 
-html[data-theme="dark"] .lg-segmented-thumb {
-  background: rgba(46, 178, 134, 0.28);
-  box-shadow:
-    0 5px 14px rgba(0, 0, 0, 0.44),
-    0 0 0 0.5px rgba(100, 224, 180, 0.28),
-    inset 0 1.25px 0 rgba(180, 248, 222, 0.36),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.25);
+html[data-theme="dark"] .ff-segmented-thumb {
+  background: #243044;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
 }
 
-.lg-segmented-item {
+.ff-segmented-item {
   position: relative;
   z-index: 1;
   border: none;
   background: transparent;
   color: var(--text-secondary);
   font-weight: 500;
-  border-radius: var(--radius-pill);
+  border-radius: calc(var(--radius-md) - 2px);
   cursor: pointer;
   white-space: nowrap;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
-  transition: color 0.18s ease, transform 0.12s ease;
-  -webkit-tap-highlight-color: transparent;
+  gap: 4px;
+  transition: color 0.15s ease;
 }
 
-.lg-segmented--sm .lg-segmented-item {
+.ff-segmented--xs .ff-segmented-item {
+  height: 22px;
+  padding: 0 8px;
+  font-size: 11.5px;
+}
+
+.ff-segmented--sm .ff-segmented-item {
   height: 26px;
-  padding: 0 12px;
+  padding: 0 10px;
   font-size: 12px;
 }
 
-.lg-segmented--md .lg-segmented-item {
+.ff-segmented--md .ff-segmented-item {
   height: 30px;
-  padding: 0 14px;
+  padding: 0 13px;
   font-size: 12.5px;
 }
 
-.lg-segmented-item:hover:not(.is-active) {
+.ff-segmented-item:hover:not(.is-active) {
   color: var(--text-primary);
 }
 
-.lg-segmented-item:active {
-  transform: scale(0.96);
-}
-
-.lg-segmented-item.is-active {
-  color: var(--lg-segment-label);
+.ff-segmented-item.is-active {
+  color: var(--text-primary);
   font-weight: 600;
 }
 
-.lg-segmented-item:focus-visible {
-  outline: 2px solid var(--lg-ring);
+.ff-segmented-item:focus-visible {
+  outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
 
-/* Nested inside another glass surface: skip duplicate backdrop blur */
-.glass-card .lg-segmented,
-.market-section .lg-segmented,
-.workspace-topbar .lg-segmented {
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-  background-color: var(--lg-within);
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .lg-segmented-thumb {
+  .ff-segmented-thumb {
     transition: none !important;
   }
 }

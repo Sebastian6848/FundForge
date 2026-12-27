@@ -128,3 +128,14 @@ class FundDetailSnapshot(Base):
     fund_code = Column(String(32), nullable=False)
     created_at = Column(DateTime, nullable=False, index=True)
     payload = Column(LargeBinary, nullable=False)
+
+
+class FundDisclosure(Base):
+    """One public holdings report per fund, period and publishing source."""
+
+    __tablename__ = 'fund_disclosure'
+    fund_code = Column(String(6), primary_key=True)
+    report_date = Column(String(10), primary_key=True)
+    source = Column(String(32), primary_key=True)
+    captured_at = Column(DateTime, nullable=False)
+    payload = Column(Text, nullable=False)

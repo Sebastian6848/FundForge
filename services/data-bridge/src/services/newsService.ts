@@ -1,7 +1,9 @@
 import { AppError } from '../core/errors.js';
 import type { ServiceResult } from '../types/common.js';
 import type { NewsItemDto, NewsListDto, NewsProvider } from '../providers/types.js';
-import { BaiduNewsProvider, ClsNewsProvider, EastMoneyNewsProvider } from '../providers/eastmoney/eastmoneyNewsProvider.js';
+import { BaiduNewsProvider } from '../providers/baidu/index.js';
+import { ClsNewsProvider } from '../providers/cls/index.js';
+import { EastMoneyNewsProvider } from '../providers/eastmoney/index.js';
 
 const eastmoneyNewsProvider = new EastMoneyNewsProvider();
 const baiduNewsProvider = new BaiduNewsProvider();

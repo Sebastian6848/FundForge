@@ -30,13 +30,8 @@
     <!-- 头部操作栏 -->
     <div class="watchlist-header">
       <h2>
-        <span class="ui-icon-badge is-amber" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-            <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-          </svg>
-        </span>
         我的自选
-        <span class="count-badge" v-if="totalCount">{{ totalCount }}</span>
+        <span class="count-badge tabular-nums" v-if="totalCount">{{ totalCount }}</span>
       </h2>
       <div class="header-actions">
         <button class="btn btn-add-group" @click="openAddGroupModal" title="新建分组" aria-label="新建分组">
@@ -646,13 +641,11 @@ export default {
 
 <style scoped>
 .watchlist-container {
-  background: var(--glass-bg-card);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
-  border: 1px solid var(--glass-border);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
   border-radius: var(--radius-lg);
-  padding: 16px;
-  box-shadow: var(--shadow-glass);
+  padding: 14px 16px;
+  box-shadow: var(--shadow-card);
   height: 100%;
   display: flex;
   flex-direction: column;
@@ -671,28 +664,27 @@ export default {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 10px 16px;
-  border: 1px solid var(--glass-border-subtle);
-  border-radius: var(--radius-pill);
-  background: var(--glass-bg-subtle);
+  height: 34px;
+  padding: 0 14px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
   cursor: pointer;
   font-size: 13px;
   font-weight: 600;
   color: var(--text-primary);
-  transition: all 0.2s ease;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
 }
 
 .btn-compare-toggle:hover {
-  border-color: var(--glass-border-strong);
-  background: var(--glass-bg-hover);
-  transform: translateY(-1px);
+  border-color: var(--border-strong);
+  background: var(--bg-hover);
 }
 
 .btn-compare-toggle.active {
-  border-color: transparent;
-  background: var(--accent-navy);
+  border-color: var(--accent);
+  background: var(--accent);
   color: var(--text-inverse);
-  box-shadow: var(--shadow-md);
 }
 
 .toggle-icon {
@@ -944,9 +936,7 @@ export default {
 .modal-overlay {
   position: fixed;
   inset: 0;
-  background: var(--glass-bg-overlay);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: var(--bg-overlay);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -954,14 +944,12 @@ export default {
 }
 
 .modal-box {
-  background: var(--glass-bg-card-strong);
-  backdrop-filter: var(--glass-blur-lg);
-  -webkit-backdrop-filter: var(--glass-blur-lg);
-  border: 1px solid var(--glass-border);
-  padding: 22px;
-  border-radius: var(--radius-xl);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  padding: 20px;
+  border-radius: var(--radius-lg);
   width: 320px;
-  box-shadow: var(--shadow-lg);
+  box-shadow: var(--shadow-modal);
 }
 
 .modal-box h3 {

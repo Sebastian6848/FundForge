@@ -1,18 +1,15 @@
 """In-process entry points shared by scripts and research tools."""
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from datetime import date
-from typing import Callable
 
 from sqlalchemy.orm import Session
 
 from fundforge.analytics.risk import calculate_risk_metrics
 from fundforge.backtesting.service import run_backtest
-from fundforge.data.snapshots import read_snapshot
+from fundforge.data.gateway import gateway
+from fundforge.data.cache.snapshots import read_snapshot
 from fundforge.funds.codes import _normalize_fund_code
-from fundforge.funds.comparison import compare_data
-from fundforge.funds.detail import load_detail
-from fundforge.funds.search import search
 from fundforge.infrastructure.database.session import SessionLocal, init_db
 from fundforge.screening.engine import screen
 
@@ -25,11 +22,42 @@ class FundForge:
             init_db()
         self.sessions = session_factory or SessionLocal
 
-    search = staticmethod(search)
+    data = gateway
+    search = staticmethod(gateway.search)
+    rankings = staticmethod(gateway.rankings)
+    filings = staticmethod(gateway.filings)
+    qdii = staticmethod(gateway.qdii)
+    institutional_holdings = staticmethod(gateway.institutional_holdings)
+    search_stocks = staticmethod(gateway.search_stocks)
+    company_profile = staticmethod(gateway.company_profile)
+    financial_statements = staticmethod(gateway.financial_statements)
+    valuation = staticmethod(gateway.valuation)
+    dividends = staticmethod(gateway.dividends)
+    stock_detail = staticmethod(gateway.stock_detail)
+    quote = staticmethod(gateway.quote)
+    kline = staticmethod(gateway.kline)
+
+    def holdings(self, code: str, report_date: str = "", source: str = "auto") -> dict:
+        with self.sessions() as db, db.begin():
+            return self.data.holdings(code, report_date, source, db=db)
+
+    def nav_history(
+        self, code: str, start_date: str = "", end_date: str = "", snapshot_id: str | None = None
+    ) -> dict:
+        if snapshot_id:
+            with self.sessions() as db:
+                return self.data.nav_history(code, start_date, end_date, snapshot_id=snapshot_id, db=db)
+        return self.data.nav_history(code, start_date, end_date)
 
     def get_detail(self, fund_code: str, *, source: str = '') -> dict:
         with self.sessions() as db:
-            return load_detail(db, fund_code, source)
+            return self.data.fund_detail(fund_code, source, db=db)
+
+    def research_dashboard(self, limit: int = 5, etf_limit: int = 80) -> dict:
+        from fundforge.application.research import get_research_dashboard
+
+        with self.sessions() as db:
+            return get_research_dashboard(db, limit, etf_limit)
 
     def snapshot(self, fund_code: str, snapshot_id: str) -> dict:
         with self.sessions() as db:
@@ -63,7 +91,7 @@ class FundForge:
             raise TypeError('Pass a sequence of fund codes')
         with self.sessions() as db:
             return {
-                code: compare_data(db, code, refresh)
+                code: self.data.compare_data(db, code, refresh)
                 for code in dict.fromkeys(map(_normalize_fund_code, fund_codes))
             }
 

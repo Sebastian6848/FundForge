@@ -1,0 +1,185 @@
+<template>
+  <section class="ui-card prices">
+    <div class="row">
+      <h3>行情走势</h3>
+      <div class="tools">
+        <SegmentedControl v-model="period" :items="periods" aria-label="K 线周期" />
+        <select v-model="adjust" aria-label="复权口径">
+          <option value="qfq">前复权</option>
+          <option value="none">不复权</option>
+          <option v-if="domestic" value="hfq">后复权</option>
+        </select>
+        <SegmentedControl v-model="view" :items="views" aria-label="行情视图" />
+      </div>
+    </div>
+    <DataStatus :resource="bars" />
+    <template v-if="rows.length">
+      <div class="row ranges">
+        <div class="tools">
+          <button
+            v-for="(label, key) in ranges"
+            :key="key"
+            :aria-pressed="range === key"
+            @click="range = key"
+          >
+            {{ label }}
+          </button>
+        </div>
+        <span
+          >区间涨跌 <b :class="tone(change)">{{ change > 0 ? '+' : '' }}{{ pct(change) }}</b></span
+        >
+      </div>
+      <div
+        v-show="view !== 'table'"
+        ref="plot"
+        class="price-plot"
+        role="img"
+        aria-label="价格与成交量，可切换明细查看各期数据"
+      ></div>
+      <div v-if="view === 'table'" class="scroll price-plot">
+        <table class="ui-data-table">
+          <thead>
+            <tr>
+              <th>日期</th>
+              <th>开盘</th>
+              <th>最高</th>
+              <th>最低</th>
+              <th>收盘</th>
+              <th>成交量（{{ unit }}）</th>
+              <th>成交额</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="r in [...visible].reverse()" :key="r.date">
+              <td>{{ day(r.date) }}</td>
+              <td>{{ price(r.open) }}</td>
+              <td>{{ price(r.high) }}</td>
+              <td>{{ price(r.low) }}</td>
+              <td :class="tone(r.close - r.open)">{{ price(r.close) }}</td>
+              <td>{{ fmt(r.volume, 0) }}</td>
+              <td>{{ compact(r.amount) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="row meta">
+        <span>{{ day(visible[0].date) }} 至 {{ day(visible.at(-1).date) }} · {{ visible.length }} 期</span>
+        <span
+          >{{ source(bars.response.value.source) }} · {{ bars.response.value.currency }} 成交量（{{
+            unit
+          }}）</span
+        >
+      </div>
+    </template>
+  </section>
+</template>
+<script setup>
+import { computed, ref } from 'vue'
+import { use } from 'echarts/core'
+import { CandlestickChart } from 'echarts/charts'
+import { useEChart, getChartPalette, baseTooltip } from '../../shared/chartTheme'
+import SegmentedControl from '../../shared/components/SegmentedControl.vue'
+import DataStatus from './DataStatus.vue'
+import { choices, compact, fmt, mainland, pct, price, source, tone, useStockData } from './api'
+
+use([CandlestickChart])
+const props = defineProps({ code: String, refresh: Number })
+const domestic = /^(?:(?:sh|sz|bj|hk)?\d{4,6})(?:\.(?:sh|ss|sz|bj|hk))?$/i.test(props.code)
+const plot = ref()
+const period = ref('daily')
+const adjust = ref('qfq')
+const view = ref('candle')
+const range = ref('3m')
+const periods = choices({ daily: '日K', weekly: '周K', monthly: '月K' })
+const views = choices({ candle: '蜡烛', line: '折线', table: '明细' })
+const ranges = { '1m': '1月', '3m': '3月', '6m': '6月', '1y': '1年', all: '全部' }
+const bars = useStockData(props, 'kline', () => ({ period: period.value, adjust: adjust.value }))
+const rows = computed(() => bars.response.value?.data || [])
+const unit = computed(() => (mainland(bars.response.value?.symbol) ? '手' : '股'))
+const day = (d) => d.slice(0, 4) + '-' + d.slice(4, 6) + '-' + d.slice(6)
+const visible = computed(() => {
+  if (range.value === 'all' || !rows.value.length) return rows.value
+  const end = new Date(day(rows.value.at(-1).date))
+  const date = end.getUTCDate()
+  end.setUTCMonth(end.getUTCMonth() - { '1m': 1, '3m': 3, '6m': 6, '1y': 12 }[range.value], 1)
+  const days = new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth() + 1, 0)).getUTCDate()
+  end.setUTCDate(Math.min(date, days))
+  const start = end.toISOString().slice(0, 10)
+  return rows.value.filter((r) => day(r.date) >= start)
+})
+const change = computed(() =>
+  visible.value.length > 1 ? (visible.value.at(-1).close / visible.value[0].close - 1) * 100 : null
+)
+useEChart(
+  plot,
+  (dark) => {
+    const p = getChartPalette(dark)
+    const data = visible.value
+    if (!data.length) return null
+    const dates = data.map((r) => day(r.date))
+    const grids = [
+      { top: 12, height: '65%' },
+      { top: '74%', bottom: 28 }
+    ]
+    return {
+      animation: false,
+      grid: grids.map((g) => ({ ...g, left: 65, right: 14 })),
+      axisPointer: { link: [{ xAxisIndex: 'all' }] },
+      xAxis: grids.map((_, i) => ({
+        type: 'category',
+        data: dates,
+        gridIndex: i,
+        axisTick: { show: false },
+        axisLine: { lineStyle: { color: p.axisLine } },
+        axisLabel: { show: !!i, color: p.textSecondary, hideOverlap: true, formatter: (d) => d.slice(2) }
+      })),
+      yAxis: grids.map((_, i) => ({
+        type: 'value',
+        scale: !i,
+        gridIndex: i,
+        splitNumber: i ? 2 : 5,
+        axisLabel: { color: p.textSecondary, formatter: (n) => (i ? compact(n) : price(n)) },
+        splitLine: { lineStyle: { color: p.splitLine, type: 'dashed' } }
+      })),
+      tooltip: baseTooltip(dark, {
+        formatter: (items) => {
+          const r = data[items[0].dataIndex]
+          return [
+            day(r.date),
+            '开盘  ' + price(r.open),
+            '收盘  ' + price(r.close),
+            '最高  ' + price(r.high),
+            '最低  ' + price(r.low),
+            '成交量  ' + compact(r.volume) + unit.value
+          ].join('<br>')
+        }
+      }),
+      series: [
+        view.value === 'line'
+          ? {
+              type: 'line',
+              showSymbol: false,
+              data: data.map((r) => r.close),
+              lineStyle: { color: p.primary },
+              areaStyle: { color: p.primaryArea }
+            }
+          : {
+              type: 'candlestick',
+              data: data.map((r) => [r.open, r.close, r.low, r.high]),
+              itemStyle: { color: p.up, color0: p.down, borderColor: p.up, borderColor0: p.down }
+            },
+        {
+          type: 'bar',
+          xAxisIndex: 1,
+          yAxisIndex: 1,
+          data: data.map((r) => ({
+            value: r.volume,
+            itemStyle: { color: r.close >= r.open ? p.up : p.down, opacity: 0.65 }
+          }))
+        }
+      ]
+    }
+  },
+  [visible, view]
+)
+</script>

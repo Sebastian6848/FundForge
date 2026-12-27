@@ -176,8 +176,17 @@
 import { ref, onMounted, onUnmounted, computed } from 'vue'
 import { marketAPI } from '../api'
 import SegmentedControl from '../../../shared/components/SegmentedControl.vue'
-import "../../../shared/charts"
-import VChart from "vue-echarts"
+import '../../../shared/charts'
+import VChart from 'vue-echarts'
+import {
+  baseAxisLabel,
+  baseLegend,
+  baseSplitLine,
+  baseTooltip,
+  flatBarRadius,
+  getChartPalette,
+  useIsDark
+} from '../../../shared/chartTheme'
 
 export default {
   name: 'MarketOverview',
@@ -190,8 +199,7 @@ export default {
   },
   setup(props) {
     const loading = ref(false)
-    const isDark = ref(document.documentElement.getAttribute('data-theme') === 'dark')
-    let themeObserver = null
+    const isDark = useIsDark()
     const marketIndex = ref([])
     const goldRealtime = ref([])
     const goldHistory = ref([])
@@ -210,63 +218,52 @@ export default {
       const chinaGold = data.map(i => parseFloat(i.china_gold_price) || null)
       const zhoudafu = data.map(i => parseFloat(i.zhoudafu_price) || null)
       const dark = isDark.value
+      const p = getChartPalette(dark)
       return {
         backgroundColor: 'transparent',
-        grid: { top: 24, right: 20, bottom: 32, left: 55, containLabel: false },
-        tooltip: {
-          trigger: 'axis',
-          backgroundColor: dark ? 'rgba(10, 22, 19, 0.92)' : 'rgba(255, 255, 255, 0.92)',
-          borderColor: dark ? 'rgba(130, 232, 194, 0.22)' : 'rgba(18, 52, 102, 0.10)',
-          borderWidth: 1,
-          textStyle: { color: dark ? '#f2f7f5' : '#0d264a', fontSize: 12 },
-          extraCssText: 'backdrop-filter: blur(16px) saturate(160%); border-radius: 14px; box-shadow: 0 12px 30px rgba(0,0,0,0.16);',
+        grid: { top: 20, right: 16, bottom: 32, left: 52, containLabel: false },
+        tooltip: baseTooltip(dark, {
           formatter: (params) => {
             const idx = params[0]?.dataIndex
             if (idx == null) return ''
             const d = data[idx]
-            return `<b>${d.date}</b><br/>
-              中国黄金: ${d.china_gold_price} (${d.china_gold_change})<br/>
-              周大福: ${d.zhoudafu_price} (${d.zhoudafu_change})`
+            return `<strong>${d.date}</strong><br/>中国黄金: ${d.china_gold_price} (${d.china_gold_change})<br/>周大福: ${d.zhoudafu_price} (${d.zhoudafu_change})`
           }
-        },
-        legend: {
-          data: ['中国黄金', '周大福'],
-          bottom: 0,
-          textStyle: { fontSize: 12, color: dark ? '#a8c4ba' : '#435a7a' }
-        },
+        }),
+        legend: baseLegend(dark, { data: ['中国黄金', '周大福'] }),
         xAxis: {
           type: 'category',
           data: dates,
-          axisLabel: { color: dark ? '#6e8e84' : '#788ea9', fontSize: 10 },
-          axisLine: { lineStyle: { color: dark ? 'rgba(130,232,194,0.14)' : 'rgba(112,144,192,0.20)' } },
+          axisLabel: baseAxisLabel(dark),
+          axisLine: { lineStyle: { color: p.axisLine } },
           axisTick: { show: false }
         },
         yAxis: {
           type: 'value',
           scale: true,
-          splitLine: { lineStyle: { type: 'dashed', color: dark ? 'rgba(130,232,194,0.09)' : 'rgba(112,144,192,0.16)' } },
-          axisLabel: { color: dark ? '#6e8e84' : '#788ea9', fontSize: 10 }
+          splitLine: baseSplitLine(dark),
+          axisLabel: baseAxisLabel(dark)
         },
         series: [
           {
             name: '中国黄金',
             data: chinaGold,
             type: 'line',
-            smooth: true,
+            smooth: false,
             symbol: 'circle',
             symbolSize: 4,
-            lineStyle: { width: 2.2, color: '#c69253' },
-            itemStyle: { color: '#c69253' }
+            lineStyle: { width: 2, color: p.warning },
+            itemStyle: { color: p.warning }
           },
           {
             name: '周大福',
             data: zhoudafu,
             type: 'line',
-            smooth: true,
+            smooth: false,
             symbol: 'circle',
             symbolSize: 4,
-            lineStyle: { width: 2.2, color: '#6b7fd7' },
-            itemStyle: { color: '#6b7fd7' }
+            lineStyle: { width: 2, color: p.primary },
+            itemStyle: { color: p.primary }
           }
         ]
       }
@@ -322,61 +319,47 @@ export default {
       const prices = data.map(i => parseFloat(i.price))
       const basePrice = prices[0]
       const isUp = prices[prices.length - 1] >= basePrice
-      const color = isUp ? '#c86b73' : '#4f9a83'
       const dark = isDark.value
+      const p = getChartPalette(dark)
+      const color = isUp ? p.up : p.down
       return {
         backgroundColor: 'transparent',
-        grid: { top: 12, right: 12, bottom: 22, left: 50, containLabel: false },
-        tooltip: {
-          trigger: 'axis',
-          backgroundColor: dark ? 'rgba(10, 22, 19, 0.92)' : 'rgba(255, 255, 255, 0.92)',
-          borderColor: dark ? 'rgba(130, 232, 194, 0.22)' : 'rgba(18, 52, 102, 0.10)',
-          borderWidth: 1,
-          textStyle: { color: dark ? '#f2f7f5' : '#0d264a', fontSize: 12 },
-          extraCssText: 'backdrop-filter: blur(16px) saturate(160%); border-radius: 14px; box-shadow: 0 12px 30px rgba(0,0,0,0.16);',
+        grid: { top: 12, right: 12, bottom: 22, left: 52, containLabel: false },
+        tooltip: baseTooltip(dark, {
           formatter: (params) => {
-            const p = params[0]
-            if (!p) return ''
-            const item = data[p.dataIndex]
+            const pt = params[0]
+            if (!pt) return ''
+            const item = data[pt.dataIndex]
             const pctText = item.change_pct && item.change_pct !== '0.00%' ? ` (${item.change_pct})` : ''
             const changeText = item.change && item.change !== '0' && item.change !== '+0' ? `${item.change}${pctText}` : pctText.replace(/[()]/g, '')
             return `
-              <div style="color:${dark ? '#6e8e84' : '#788ea9'};margin-bottom:2px;">${item.time}</div>
+              <div style="color:${p.textMuted};margin-bottom:2px;">${item.time}</div>
               <div style="font-weight:700;font-size:14px;color:${color}">${item.price}</div>
               ${changeText ? `<div style="color:${color}">${changeText}</div>` : ''}
-              <div style="color:${dark ? '#a8c4ba' : '#435a7a'};margin-top:2px;">量: ${item.volume}</div>
+              <div style="color:${p.textSecondary};margin-top:2px;">量: ${item.volume}</div>
             `
           }
-        },
+        }),
         xAxis: {
           type: 'category',
           data: times,
-          axisLine: { lineStyle: { color: dark ? 'rgba(130,232,194,0.14)' : 'rgba(112,144,192,0.20)' } },
-          axisLabel: { color: dark ? '#6e8e84' : '#788ea9', fontSize: 10 },
+          axisLine: { lineStyle: { color: p.axisLine } },
+          axisLabel: baseAxisLabel(dark),
           axisTick: { show: false }
         },
         yAxis: {
           type: 'value',
           scale: true,
-          splitLine: { lineStyle: { type: 'dashed', color: dark ? 'rgba(130,232,194,0.09)' : 'rgba(112,144,192,0.16)' } },
-          axisLabel: { color: dark ? '#6e8e84' : '#788ea9', fontSize: 10 }
+          splitLine: baseSplitLine(dark),
+          axisLabel: baseAxisLabel(dark)
         },
         series: [{
           data: prices,
           type: 'line',
-          smooth: true,
+          smooth: false,
           symbol: 'none',
-          lineStyle: { width: 2.2, color: color },
-          areaStyle: {
-            color: {
-              type: 'linear',
-              x: 0, y: 0, x2: 0, y2: 1,
-              colorStops: [
-                { offset: 0, color: isUp ? 'rgba(200,107,115,0.22)' : 'rgba(79,154,131,0.22)' },
-                { offset: 1, color: isUp ? 'rgba(200,107,115,0.01)' : 'rgba(79,154,131,0.01)' }
-              ]
-            }
-          }
+          lineStyle: { width: 2, color },
+          areaStyle: { color: isUp ? p.upArea : p.downArea }
         }]
       }
     })
@@ -386,56 +369,46 @@ export default {
       const dates = aVolume.value.map(i => formatDate(i.date))
       const values = aVolume.value.map(i => parseFloat(i.total.replace('亿', '')))
       const dark = isDark.value
+      const p = getChartPalette(dark)
       return {
         backgroundColor: 'transparent',
-        grid: { top: 28, right: 12, bottom: 20, left: 10, containLabel: true },
-        tooltip: {
-          trigger: 'axis',
-          backgroundColor: dark ? 'rgba(10, 22, 19, 0.92)' : 'rgba(255, 255, 255, 0.92)',
-          borderColor: dark ? 'rgba(130, 232, 194, 0.22)' : 'rgba(18, 52, 102, 0.10)',
-          borderWidth: 1,
-          textStyle: { color: dark ? '#f2f7f5' : '#0d264a', fontSize: 12 },
-          extraCssText: 'backdrop-filter: blur(16px) saturate(160%); border-radius: 14px; box-shadow: 0 12px 30px rgba(0,0,0,0.16);',
+        grid: { top: 30, right: 12, bottom: 18, left: 10, containLabel: true },
+        tooltip: baseTooltip(dark, {
+          axisPointer: { type: 'shadow', shadowStyle: { color: p.pointerShadow } },
           formatter: (params) => {
             const idx = params[0].dataIndex
             const item = aVolume.value[idx]
-            return `<b>${item.date}</b><br/>总成交: ${item.total}<br/>沪: ${item.shanghai}<br/>深: ${item.shenzhen}<br/>北: ${item.beijing}`
+            return `<strong>${item.date}</strong><br/>总成交: ${item.total}<br/>沪: ${item.shanghai}<br/>深: ${item.shenzhen}<br/>北: ${item.beijing}`
           }
-        },
+        }),
         xAxis: {
           type: 'category',
           data: dates,
-          axisLine: { show: false },
-          axisLabel: { color: dark ? '#6e8e84' : '#788ea9', fontSize: 11 },
+          axisLine: { lineStyle: { color: p.axisLine } },
+          axisLabel: baseAxisLabel(dark),
           axisTick: { show: false }
         },
         yAxis: {
           type: 'value',
-          axisLabel: { color: dark ? '#6e8e84' : '#788ea9', fontSize: 10 },
-          splitLine: { lineStyle: { type: 'dashed', color: dark ? 'rgba(130,232,194,0.09)' : 'rgba(112,144,192,0.16)' } }
+          axisLabel: baseAxisLabel(dark),
+          splitLine: baseSplitLine(dark)
         },
         series: [{
           data: values,
           type: 'bar',
-          barMaxWidth: 42,
-          barWidth: '44%',
+          barMaxWidth: 36,
+          barWidth: '46%',
           itemStyle: {
-            color: {
-              type: 'linear',
-              x: 0, y: 0, x2: 0, y2: 1,
-              colorStops: [
-                { offset: 0, color: dark ? 'rgba(69, 209, 163, 0.86)' : 'rgba(59, 111, 216, 0.84)' },
-                { offset: 1, color: dark ? 'rgba(69, 209, 163, 0.18)' : 'rgba(59, 111, 216, 0.22)' }
-              ]
-            },
-            borderRadius: [8, 8, 2, 2]
+            color: p.primary,
+            borderRadius: flatBarRadius(true)
           },
           label: {
             show: true,
             position: 'top',
+            distance: 6,
             formatter: '{c}亿',
-            color: dark ? '#a8c4ba' : '#435a7a',
-            fontSize: 10.5,
+            color: p.textSecondary,
+            fontSize: 11,
             fontWeight: 600
           }
         }]
@@ -489,16 +462,11 @@ export default {
 
     onMounted(() => {
       fetchAll()
-      themeObserver = new MutationObserver(() => {
-        isDark.value = document.documentElement.getAttribute('data-theme') === 'dark'
-      })
-      themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
       if (props.autoRefresh) refreshTimer = setInterval(fetchAll, props.refreshInterval)
     })
 
     onUnmounted(() => {
       if (refreshTimer) clearInterval(refreshTimer)
-      themeObserver?.disconnect()
     })
 
     return {
@@ -523,13 +491,11 @@ export default {
 }
 
 .market-section {
-  background: var(--glass-bg-card);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
-  border: 1px solid var(--glass-border);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
   border-radius: var(--radius-lg);
-  padding: 18px 20px;
-  box-shadow: var(--shadow-glass);
+  padding: 16px 18px;
+  box-shadow: var(--shadow-card);
 }
 
 .section-header {
@@ -538,8 +504,12 @@ export default {
   align-items: center;
   gap: 12px;
   margin-bottom: 14px;
-  border-bottom: 1px solid var(--glass-border-subtle);
+  border-bottom: 1px solid var(--border-subtle);
   padding-bottom: 10px;
+}
+
+.ui-icon-badge {
+  display: none;
 }
 
 .section-title-group {
@@ -604,29 +574,21 @@ export default {
 .global-grid { grid-template-columns: repeat(auto-fill, minmax(116px, 1fr)); }
 
 .index-card {
-  padding: 13px 10px;
+  padding: 12px 10px;
   border-radius: var(--radius-md);
   text-align: center;
-  background-color: rgba(255, 255, 255, 0.30);
-  border: 1px solid var(--glass-border);
-  box-shadow: var(--shadow-field);
-  transition: transform 0.22s cubic-bezier(0.28, 1.18, 0.38, 1), background-color 0.2s ease, box-shadow 0.22s ease;
-}
-
-html[data-theme="dark"] .index-card {
-  background-color: rgba(255, 255, 255, 0.08);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-default);
+  transition: border-color 0.14s ease, background-color 0.14s ease;
 }
 
 .index-card:hover {
-  transform: translateY(-2.5px);
-  box-shadow:
-    inset 0 1.5px 0 rgba(255, 255, 255, 0.96),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.4),
-    0 12px 24px -8px rgba(20, 40, 80, 0.16);
+  border-color: var(--border-strong);
+  background: var(--bg-hover);
 }
 
-.index-card.up { background-color: var(--up-bg); border-color: var(--up-border); }
-.index-card.down { background-color: var(--down-bg); border-color: var(--down-border); }
+.index-card.up { background: var(--up-soft); border-color: var(--up-border); }
+.index-card.down { background: var(--down-soft); border-color: var(--down-border); }
 
 .index-name {
   font-size: 12px;
@@ -664,13 +626,12 @@ html[data-theme="dark"] .index-card {
 }
 
 .gold-card {
-  padding: 15px 16px;
-  background-image: var(--tint-amber);
+  padding: 14px 16px;
+  background: var(--warning-soft);
   border: 1px solid var(--warning-border);
   border-radius: var(--radius-md);
   text-align: center;
-  box-shadow: var(--shadow-field);
-  transition: transform 0.22s cubic-bezier(0.28, 1.18, 0.38, 1), box-shadow 0.22s ease;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
 }
 
 .gold-name {
@@ -711,27 +672,19 @@ html[data-theme="dark"] .index-card {
 
 .gold-modal-overlay {
   position: fixed; inset: 0; z-index: 9999;
-  background: var(--glass-bg-overlay);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: var(--bg-overlay);
   display: flex; align-items: center; justify-content: center;
   padding: 24px;
-  animation: fadeIn 0.2s ease;
 }
-@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
 
 .gold-modal {
-  background: var(--glass-bg-card-strong);
-  backdrop-filter: var(--glass-blur-lg);
-  -webkit-backdrop-filter: var(--glass-blur-lg);
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-xl);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
   width: 100%; max-width: 680px; max-height: 80vh;
   display: flex; flex-direction: column;
-  box-shadow: var(--shadow-lg);
-  animation: slideUp 0.25s ease;
+  box-shadow: var(--shadow-modal);
 }
-@keyframes slideUp { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: translateY(0); } }
 
 .gold-modal-header {
   display: flex; align-items: center; justify-content: space-between;
@@ -768,23 +721,22 @@ html[data-theme="dark"] .index-card {
 .gold-card.clickable:hover { transform: translateY(-2px); box-shadow: var(--shadow-md); }
 
 .refresh-btn, .toggle-btn {
-  width: 34px;
-  height: 34px;
-  border-radius: var(--radius-pill);
-  background-color: var(--lg-field-glass);
-  border: 1px solid var(--lg-field-outline);
-  box-shadow: var(--shadow-field);
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
   cursor: pointer;
-  color: var(--accent-primary);
+  color: var(--text-secondary);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: background-color 0.2s ease, transform 0.16s ease, box-shadow 0.2s ease;
+  transition: background-color 0.14s ease, color 0.14s ease;
 }
 
 .refresh-btn:hover, .toggle-btn:hover {
-  background-color: var(--lg-field-glass-active);
-  transform: translateY(-1px);
+  background: var(--bg-hover);
+  color: var(--text-primary);
 }
 
 .empty-state {
