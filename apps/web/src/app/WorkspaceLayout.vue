@@ -59,12 +59,18 @@
 
           <div class="nav-group">
             <span v-show="!sidebarCollapsed" class="nav-group-label">研究工具</span>
-            <button class="nav-item" :class="{ active: viewMode === 'stock' }" @click="navigateToMode('stock')" title="个股研究">
+            <button class="nav-item" :class="{ active: isStock }" @click="navigateToMode('stockList')" title="个股研究">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
                 <path d="M5 5v4m0 7v4m7-18v3m0 8v4m7-10v4m0 7v4"/>
                 <rect x="3" y="9" width="4" height="7" rx="1"/><rect x="10" y="5" width="4" height="8" rx="1"/><rect x="17" y="11" width="4" height="7" rx="1"/>
               </svg>
               <span v-show="!sidebarCollapsed">个股研究</span>
+            </button>
+            <button class="nav-item" :class="{ active: viewMode === 'fundList' || viewMode === 'fund' }" @click="navigateToMode('fundList')" title="基金研究">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
+                <path d="M10 3a9 9 0 1 0 11 11H10Z M14 2v8h8a9 9 0 0 0-8-8Z"/>
+              </svg>
+              <span v-show="!sidebarCollapsed">基金研究</span>
             </button>
             <button
               class="nav-item"
@@ -182,14 +188,14 @@
           </div>
 
           <div class="topbar-search">
-            <StockSearch v-if="viewMode === 'stock'" />
+            <StockSearch v-if="isStock" />
             <FundSearch v-else @fund-selected="handleHeaderSearch" :compact="true" />
           </div>
 
           <nav v-if="viewMode === 'stock'" class="stock-links" aria-label="个股研究分区">
             <button v-for="(label, key) in stockSections" :key="key" @click="goToSection(key)">{{ label }}</button>
           </nav>
-          <div v-else class="topbar-actions">
+          <div v-else-if="!isStock" class="topbar-actions">
             <button class="ui-btn" @click="watchlistDrawerOpen = !watchlistDrawerOpen">
               <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
                 <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
@@ -210,7 +216,8 @@
         </main>
 
         <footer class="workspace-footer">
-          <span v-if="viewMode === 'stock'">行情及财务数据可能延迟，请以交易所和公司披露为准</span>
+          <span v-if="isStock">行情及财务数据可能延迟，请以交易所和公司披露为准</span>
+          <span v-else-if="viewMode === 'dashboard'">TradingView / Yahoo Finance / CNN / 百度股市通 / 集金号 · 行情可能延迟</span>
           <span v-else>数据来源：天天基金 / 东方财富 / 同花顺 / 百度股市通</span>
         </footer>
       </div>
@@ -262,6 +269,7 @@ const { handleAddToCompare, handleSidebarCompare, toggleCompareMode } = store
 const handleHeaderSearch = store.openFund
 const handleDrawerFundView = store.openFund
 const viewMode = computed(() => route.name)
+const isStock = computed(() => ['stock', 'stockList'].includes(viewMode.value))
 const pageTitle = computed(() => String(route.meta.title || '市场大盘'))
 const compareMode = computed(() => route.name === 'compare')
 const canGoBack = computed(() => Boolean(route.fullPath && window.history.state?.back))

@@ -8,6 +8,8 @@ from fundforge.data.cleaning import listings as world
 from fundforge.data.cleaning.equity import market
 from fundforge.data.cleaning.series import bounds, invalid, is_mainland, quote, select, series, symbol
 from fundforge.data.markets import overview, prices
+from fundforge.data.markets.dashboard import headlines, heatmap, sessions, trends
+from fundforge.data.markets.dashboard import world as global_board
 from fundforge.data.markets.equities import EquityResearch, choose
 from fundforge.data.markets.sectors import get_market_data_service
 from fundforge.data.providers.baidu.api import volume
@@ -133,6 +135,11 @@ class MarketGateway(EquityResearch):
         ]
         return dict(result, data=rows, total_count=len(rows), is_stale=result.get("is_stale", False))
 
+    market_sessions = staticmethod(sessions.sessions)
+    world_market = staticmethod(global_board.world)
+    market_heatmap = staticmethod(heatmap.heatmap)
+    market_trends = staticmethod(trends.trends)
+    world_news = staticmethod(headlines.headlines)
     market_overview = staticmethod(overview.get_market_overview)
     news = staticmethod(overview.get_flash_news)
     constituents = staticmethod(overview.get_sector_constituents)

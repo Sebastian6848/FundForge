@@ -6,15 +6,145 @@
 
 | 要改的功能 | 主要位置 | 对应测试 |
 | --- | --- | --- |
-| 基金详情和快照 | `funds/detail.py`、`data/gateway.py`、`data/snapshots.py`、`application/funds.py` | `tests/test_platform.py` |
+| 基金详情和快照 | `data/pipelines/detail.py`、`data/gateway.py`、`data/cache/snapshots.py`、`application/funds.py` | `tests/test_platform.py` |
 | 行业标签、持仓归属 | `funds/industry.py`、`data/pipelines/` | `tests/test_fund_industry_classification.py` |
 | 风险指标、筛选 | `analytics/`、`screening/` | `tests/test_platform.py` |
 | 回测和策略 | `backtesting/engine.py`、`backtesting/strategies/` | `tests/test_backtest_engine.py` |
-| 自选、分组和估值 | `portfolio/`、`funds/valuation.py` | `tests/test_platform.py` |
-| 市场行情、快讯与投研 | `market/`、`application/market.py`、`application/research.py` | `tests/test_platform.py` |
+| 自选、分组和估值 | `portfolio/`、`data/pipelines/valuation.py` | `tests/test_platform.py` |
+| 市场行情、快讯与投研 | `market/`、`data/markets/market.py`、`application/research.py` | `tests/test_platform.py` |
 | 批量任务 | `jobs/`、仓库根目录的 `apps/worker/` | `tests/test_platform.py` |
 
-表中业务路径相对于 `src/fundforge/`。Web 端从 `apps/web/src/app/router.ts` 查页面，从 `features/<业务>/api.js` 查请求。工作台导航和对比状态由 Pinia 管理。页面使用哈希路由，Flask 仅需提供首页和静态资源。开发时 Vite 将 `/api` 转发至 5000 端口。跨域部署可在构建前配置 `VITE_API_BASE_URL`。
+表中业务路径相对于 `src/fundforge/`。Web 端从 `apps/web/src/app/router.ts` 查页面，从 `features/<业务>/api.js` 查请求。工作台导航和对比状态由 Pinia 管理。页面使用哈希路由，Flask 仅需提供首页和静态资源。开发时 Vite 按进程环境变量 `FLASK_PORT` 转发 `/api`，默认端口为 5000。一键启动脚本通过 `scripts/dev/api_port.py` 为 Flask 和 Vite 选择同一端口。跨域部署可在构建前配置 `VITE_API_BASE_URL`。
+
+## 统一金融数据层
+
+只取行情时可以直接创建 `DataGateway`，无需启动 Web 服务。需要数据库的投研流程使用 `FundForge`。两者共用同一套数据源适配器，SDK 通过 `ff.data` 暴露共享网关。
+
+```python
+from fundforge import DataGateway, FundForge
+
+data = DataGateway()
+quote = data.quote("00700")
+bars = data.kline("7203.T", start_date="2024-01-01", end_date="2024-02-01")
+nav = data.nav_history("110022", "20240101", "20240201")
+if nav["success"]:
+    print(nav["source"], nav["failed_sources"], nav["data"][-1])
+dashboard = FundForge().research_dashboard()
+```
+
+| 能力 | 自动尝试的来源 |
+| --- | --- |
+| 公募单位净值 | 数据服务、同花顺、Tushare Pro（配置 `TUSHARE_TOKEN` 且账户有权限）、东财历史净值（短区间直连，长区间或不限日期用 AKShare） |
+| 沪深北和港股报价 | 腾讯、新浪、东财、Yahoo、TradingView（沪深港） |
+| 沪深北和港股 K 线 | 北交所与科创板优先 AKShare 新浪。其他候选包括腾讯、东财、BaoStock（沪深）、Yahoo、Stock Analysis（沪深港日线） |
+| 美股 | 简单股票代码报价依次尝试腾讯、新浪、Nasdaq、Yahoo。历史行情优先 Yahoo，腾讯及 Stock Analysis 日线可回退 |
+| 其他市场 | 用 Yahoo 代码，例如 `7203.T`、`SAP.DE`。有明确交易所映射的股票还可尝试 TradingView 报价和 Stock Analysis 日线。指数如 `^GSPC` 走 Yahoo |
+| ETF 跟踪 | 东财、AKShare 新浪。看板读取本地快照和进程内排行缓存，`/api/research/etf-tracking?refresh=true` 发起刷新 |
+
+`quote`、`kline` 和 `nav_history` 返回 `success`、`data`、`source`、`failed_sources`、`fallback` 和 `total_count`。失败、空数据或清洗后记录不足会换源。单次查询采用一个来源，不拼接不同复权序列。上游覆盖范围可能不同，使用历史数据前应核对首末日期。AKShare 的东财封装与东财直连可能同时失效。基金完整详情的来源策略见下节，单独的净值来源无法提供完整持仓。
+
+- 沪深北支持 `sh600519`、`600519.SH` 或六位代码，港股支持 `hk00700`、`00700`、`0700.HK`。SDK 报价和 K 线成交量为股，金额和市值以交易币种为单位，涨跌幅为百分点。原股票 HTTP 接口为兼容 Vue，内地成交量继续返回手，K 线日期返回 `YYYYMMDD`。
+- 日期范围含两端，返回交易所本地日期 `YYYY-MM-DD`。净值字段为 `net_worth`，按日期升序，缺失日收益保留空值。HTTP 查询示例为 `GET /api/fund/110022/nav-history?startDate=20240101&endDate=20240201`，可传 `snapshot_id`。
+- 行情缓存 60 秒，可传 `refresh=True` 跳过读取。采集时间 `update_time` 与报价时间 `data.as_of` 含义不同。`data.kind` 的 `daily_bar` 表示日线快照，`delayed` 表示延迟行情。免费来源不保证实时性。
+- K 线支持 `daily`、`weekly`、`monthly`。复权参数为 `none`、`qfq`（默认）、`hfq`。yfinance 不提供后复权，前复权使用其自动调整口径，标记 `adjustment_basis=yahoo_auto_adjust`。不同供应商的调整因子和周月日期可能不同。
+
+### 全球市场大盘
+
+`DataGateway` 直接提供下表方法，HTTP 仅负责参数转发。默认无需额外令牌。
+
+| Python | GET | 口径 |
+| --- | --- | --- |
+| `market_sessions()` | `/api/market/sessions` | 交易所常规交易日、午休、提前收市及当地时区。盘前盘后表示常规时段前后，不代表可下单。纽约以当地 04 时至 20 时为观察窗口，其他城市从 06 时至收盘后两小时。日历未覆盖时提示更新。 |
+| `world_market(region)` | `/api/market/world?region=asia` | `asia/us/europe/macro`。返回 `price/change/pct`、时间、来源、分时及缺失代码。`points` 每项为 Unix 秒和点位。CNN 评分为 0 到 100，变化按分数计。美债收益率以百分数表示，变化为百分点。 |
+| `market_heatmap(market)` | `/api/market/heatmap?market=cn` | `cn/sp500/adr`。A 股 `industries[].stocks[]` 包含代码、名称、涨跌幅（%）、最新价 `price`（元）和市值 `cap`（元），与行业快照同步。中概股按上游国家为中国且在 NASDAQ、NYSE 或 AMEX 上市的股票及存托凭证筛选，不含场外交易。 |
+| `market_trends(group)` | `/api/market/trends?group=cn` | `cn` 为百度股市通沪深北成交额（亿元），按日期对齐，最多 60 日。Yahoo Finance 提供近一年 `indices` 指数成交量（股）及 `metals/energy/crops` 期货日线价格，单位见 `unit`。每个 `points` 元素为当地日期与数值，按日期升序，独立缓存 300 秒。缺少的品种列在 `missing`。 |
+| `world_news()` | `/api/market/world-news` | 8 个 RSS 频道，按标题去重、UTC 发布时间倒序，保留来源、分类、原文链接和不可用频道。BBC 两个频道共享发布方，MarketWatch 和华尔街日报共享道琼斯传输。 |
+
+TradingView 批量报价，时间为所标周期的起点。Yahoo Finance 提供同一当地交易日的 5 分钟分时和备用报价，部分 A 股再查新浪。Yahoo 缺少分时时使用 TradingView 同日多周期实际开盘点和最新价，只有一个点时不绘线。旧版 `/api/market/index` 和 `/api/market/overview` 对国内数据服务返回的部分指数补充全球报价。报价、分时、新闻、情绪和热力图的缓存分别为 60、120、180、300 和 300 秒，读取失败时最多沿用一天内的成功结果并标记 `stale`。已有客户端可在请求失败时保留上次视图并提示失败。
+
+现货贵金属来自集金号，`/api/market/gold/realtime` 在同一请求中获取现货和金店报价，以昨收计算日变化。中国黄金、周大福标记为 `retail`，页面展示最近一次金店报价及涨跌幅，不请求金价历史。缺少报价时间或价格的条目跳过，缺昨收时涨跌幅为空。期货日变化采用 Yahoo Finance 相邻两条日线收盘价，两个市场的交易日期和品种可能不同。
+
+热力图的 `movers` 按涨跌幅绝对值降序选取有名称的前五只股票，同幅度按市值降序，`leaders` 保留原市值排序。A 股明细按 TradingView 同一批样本的行业和细分板块分组，`industries` 中的 `stocks` 包含名称、代码、最新价、市值及日涨跌幅。缺少细分板块的股票归入对应行业的「未分类」。两级市值占比均以全体样本为分母，明细不调用独立的板块排行接口。热力图预取三个市场，切换时复用各自的结果。红绿各七档，涨跌幅绝对值以 0.25%、0.5%、1%、1.5%、2%、3% 为分界。热力图使用 TradingView 行业分类。按证券类别的发行在外股数乘最新价，避免多股类重复计入整家公司市值。缺少行业、股数、价格或涨跌幅的证券不计入。以股数不变为假设，用各证券当前市值除以 1 加日收益率估算昨收市值，行业涨跌幅为行业当前总市值与估算昨收总市值之比减一。结果属于样本统计，与官方行业指数可能不同。
+
+实现参考 [World Monitor](https://github.com/koala73/worldmonitor) 的多频道聚合、[TradingView Screener](https://github.com/shner-elmo/TradingView-Screener) 的字段选择和 [CNN Fear & Greed](https://github.com/tjdwls101010/CNN-Fear-Greed/blob/main/docs/wiki/architecture.md) 的情绪数据接口。交易日历复用 [exchange_calendars](https://github.com/gerrymanoim/exchange_calendars)，上海按[上交所 2027 年休市安排](https://www.sse.com.cn/disclosure/dealinstruc/closed/c/c_20261224_10842072.shtml)补充。
+
+### 研究列表与详情
+
+`apps/web/src/app/router.ts` 将无代码列表和带代码详情分别注册。列表共用 `features/research/components/ResearchList.vue`，切换列表或筛选条件时取消旧请求。仅在打开详情时挂载详情组件。
+
+| 列表 | 请求与取数规则 | 详情 |
+| --- | --- | --- |
+| `#/stock` | `GET /api/market/heatmap?market=cn`。大市值合并各行业 `leaders` 后按 `cap` 降序，涨幅榜合并 `industries[].stocks` 后筛选 `pct > 0` 并按涨幅降序。两者最多展示 20 只 | `#/stock/:code` |
+| `#/fund` | `GET /api/fund/rankings?category=gp&period=1m&page=1&page_size=20`。变更类型或周期重新取第一页，沿用服务返回顺序，同时展示 `daily_return` 和多个周期的收益率 | `#/fund/:code` |
+
+个股列表从同一快照读取行业涨跌、最新价和市值，不逐只请求报价。市值从元换算成亿元，涨跌幅和基金收益率已按百分数返回。缺失值保留为空，页面显示破折号。
+
+### 股票研究接口
+
+`DataGateway.search_stocks("Toyota", limit=20)`、`FundForge.search_stocks` 和 MCP 工具 `search_stocks` 共享搜索实现。HTTP 调用 `GET /api/stock/search?q=Toyota`，返回含 `symbol`、`name`、`market`、`exchange` 和 `source` 的数组。内地股票搜索和报价可附带 `board`，标明沪市主板、深市主板、创业板、科创板或北交所。完整内地代码支持前缀和后缀，按交易所和六位代码精确匹配。名称搜索保留同名的不同上市地。东财建议为空或失败时回退腾讯，英文代码或名称并行查询 Yahoo，本地语言无匹配也尝试 Yahoo。按标准交易代码去重，保留不同上市地，成功结果缓存 10 分钟。无匹配或全部不可用时返回空数组，页面仍可按代码直达。
+
+Vue 详情路由 `#/stock/:code` 并发调用各单项接口，切换股票会取消旧请求，单个来源失败可单独重试。报价只在页面可见时每分钟刷新。财务明细按所选报表独立查询，允许只披露部分报表的期次显示。详情聚合接口继续供希望一次获取全部板块的客户端使用。
+
+Python、MCP 使用同名能力。HTTP 使用 `GET /api/stock/<code>/<路径>`。报价和 K 线沿用 `quote` 和 `kline`。单项方法支持 `source="auto"` 或指定下表中的来源标识，指定后只查该渠道。HTTP 用 `?source=nasdaq&refresh=1`。缓存按代码、参数和来源隔离，Python 用 `refresh=True` 刷新。
+
+| Python 示例 | 路径 | 输出及缓存 |
+| --- | --- | --- |
+| `company_profile("600519.SH")` | `profile` | 公司名称、行业、主营业务、交易所、网站、成立与上市日期等，24 小时 |
+| `financial_statements("AAPL", period="quarterly", statement="all", limit=4)` | `financials` | 利润表、资产负债表、现金流量表，1 小时 |
+| `valuation("0700.HK")` | `valuation` | 市值、滚动与预测市盈率、市净率、市销率、企业价值、EV/EBITDA、股息率，5 分钟 |
+| `dividends("7203.T", start_date="20240101")` | `dividends` | 每股现金分红和币种，按除息日降序，HTTP 范围用 `startDate`、`endDate`，1 小时 |
+| `stock_detail("SAP.DE", period="annual", limit=5)` | `detail` | 并行获取 `quote`、`profile`、`financials`、`valuation`、`dividends`，每个板块独立选源和缓存。支持年报或单季，长序列另查 `kline` |
+
+| 渠道标识 | 适用范围 |
+| --- | --- |
+| `cninfo`、`sina`、`eastmoney`、`ths` | 巨潮提供 A 股档案和分红，新浪提供 A 股年报、累计报表和分红。东财提供 A 股三表和港股档案、年度及累计报表、分红和沪深北港估值。同花顺提供港股分红 |
+| `tencent`、`akshare_sina`、`baostock` | 腾讯报价、K 线和估值。新浪 K 线通过 AKShare 获取。BaoStock 提供沪深 K 线 |
+| `nasdaq` | 美股报价、档案、年度及单季财报、估值和分红 |
+| `yfinance` | Yahoo Finance 跨市场报价、历史行情、公司资料、年度及单季财报、估值和分红 |
+| `tradingview`、`stockanalysis` | 前者提供映射交易所的报价、行业和估值，后者提供最近五年窗口内日线、年度及单季财报和分红。映射分别见 `data/providers/tradingview/equity.py` 和 `data/providers/stockanalysis/equity.py`，覆盖日、德、英、法、加、澳、印等市场，具体证券可用性取决于上游 |
+
+- `sections` 各项保留独立的 `source`、`upstream`、`failed_sources` 和采集时间。至少一项可用时聚合返回成功，部分缺失时 `partial=true`，详见 `missing`。AKShare 是调用库，`akshare_sina` 的上游仍是新浪。不同网站也可能共享底层交易所或财报供应商。免费接口有延迟、限流、地域和历史深度差异，使用或再分发前请核对各来源的授权范围。
+- `period` 可选全年 `annual`、单季 `quarterly`，单独查沪深北港财报还可选会计年度累计 `ytd`。`statement` 选 `income`、`balance_sheet`、`cash_flow` 或 `all`。按 `period_end` 倒序，`limit` 为 1 至 20 的上限。三表同时查询时只保留同一来源、报告期和币种均匹配的期次。缺失字段为 null，`reported_at` 缺失时不能用报告期末推定当时已披露。
+- 报表金额使用报告币种基本单位，每股收益按股，资本支出和已付股利为负值。港股区分港元和人民币柜台，例如 `1211.HK` 和 `81211.HK`。交易币种、报表币种和股利币种分别记录，不自动换汇。估值直接取供应商口径，`pe_reported` 不保证是滚动市盈率，`dividend_yield_pct` 为百分点。上游会计分类和复权口径可能不同。
+- 分红按除息日闭区间查询，可能包含未来已公告事件。A 股每十股派息除以十，港仙和美分换算为元。Yahoo 和 Stock Analysis 标为 `provider_split_adjusted`，其他渠道按来源披露值返回。没有有效事件时会继续换源，全部为空时无法区分未分红与源不可用。Stock Analysis 以前复权收盘价与原收盘价的比值调整日线，标记 `adjusted_close_ratio`，不提供后复权。
+
+### 公募研究接口
+
+`DataGateway` 与 `FundForge` 共享下列方法。详情分别用 `fund_detail` 与 `get_detail`。Vue 通过 Flask 调用，定时任务可在没有 HTTP 服务时直接导入 Python 包。集思录和巨潮接口供单独查询。
+
+| Python 示例 | HTTP GET | 返回范围 |
+| --- | --- | --- |
+| `filings("110022")` | `/api/fund/110022/filings` | 证监会公募披露页的基金概况、近期日报和 PDF 原文链接 |
+| `holdings("110022", "2025-12-31")` | `/api/fund/110022/holdings?report_date=2025-12-31` | 一个报告期的股票、债券、底层基金。同花顺还提供行业与历期配置。东财移动接口提供最近披露，历史表仅补股票和债券 |
+| `rankings("gp", "1y", page_size=20)` | `/api/fund/rankings?category=gp&period=1y&page_size=20` | 分页排行、来源和该来源样本总数 |
+| `qdii("A")` | `/api/fund/qdii?region=A` | 集思录公开 A 或 E 分组的价格、净值、估值和溢价率，匿名接口只覆盖部分产品 |
+| `institutional_holdings("20240930", "stock")` | `/api/fund/institutional-holdings?report_date=20240930&scope=stock` | AKShare 调用巨潮，按季度汇总全市场基金持有的股票或行业，按基金覆盖数降序。可选 `stock` 或 `industry`，上限 500 行 |
+
+- [证监会公募基金披露平台](https://eid.csrc.gov.cn/fund/disclose/index.html)的文件按主基金归集，`primary_code` 为主代码，`basic_info.fund_code` 为查询份额。日报优先读精确匹配的份额表，禁止将其他份额净值填入当前序列。详情中的 `regulatory.recent` 对同日数据计算 `difference`（历史序列单位净值减披露单位净值），缺一方时不计算。只提供披露页所列文件，不批量下载 PDF。近期披露可以补充最新净值显示，不会写入历史净值序列。净值历史中可选 `cumulative_nav` 按日期对应累计净值，回测继续使用 `net_worth`。
+- `data/cache/fund_cache.py` 管理共享写入，缺失的档案字段和空序列不会清掉已有数据。披露持仓由 `data/cache/disclosures.py` 归档至 SQLite 的 `fund_disclosure`，主键为基金代码、报告期、来源。迁移 `0003_fund_disclosure` 随 `init_db` 执行。已获取持仓独立于 24 小时的详情快照，查询指定日期时若所有候选源都失败可读取同一期存档，响应含 `cached=true` 和 UTC 采集时间。指定来源时只读该来源。未指定报告期的持仓接口只返回在线结果。
+- 持仓和排行的来源参数为 `auto`、`ths` 或 `eastmoney`。指定报告期无明细时返回失败，禁止用最新一期代替。报告日是持仓截止日，不能视作公告日。披露可能只有重仓部分。持仓 `ratio`、收益、费率和溢价按百分数返回，1.2 表示 1.2%。`market_value_10k_cny` 为万元，`quantity_10k` 为万股或万份，缺失值保留空值。
+- 排行类别支持 `all/gp/hh/zq/zs/qdii/lof/fof`，FOF 使用东财。周期支持 `1m/3m/6m/1y/2y/3y/ytd/since`。每页 1 至 500 行。首次可自动选源，下一页传入首次响应中的 `source`。各站对指数、场内产品及份额类别的划分不同，禁止合并不同来源的名次。Vue、筛选回退和 ETF 业绩采集均固定同一批次的来源。
+- 详情用 `_data_source.sections` 标明各模块上游，`missing` 列出缺失的主要模块。`peer_performance` 分阶段、年度、季度给出涨幅、同类均值、名次及样本数。`fees_pct` 区分管理、托管、销售服务及最高申赎费。申购门槛和状态可能因渠道变化。`dividends.cash_per_10` 为每十份现金分红。
+- `money_market` 保存最多 90 个披露日的万份收益（元）及七日年化（%）。基金估值与正式净值分开，新浪估值时间晚于净值日时才补入实时估值。缺少普通单位净值时不构造虚拟序列。
+- 同花顺、东方财富、新浪、巨潮、集思录按实际站点区分。天天基金、基金移动接口和 AKShare 东财封装共用东财上游，数据桥是传输层。多条请求路径无法消除同一上游的故障。`public_funds.get` 使用有界进程缓存，连续三次连接失败、403、429 或服务端错误后对该主机冷却 60 秒。
+- 对照了[天天基金详情](https://fund.eastmoney.com/110022.html)、[laicai 的持仓解析](https://github.com/SnowWarri0r/laicai/blob/d63e786/services/fund_holdings.py)、[real-time-fund 的移动端持仓和新浪估值](https://github.com/hzm0321/real-time-fund/blob/1a02c83/app/api/fund.js)与 [daily_stock_analysis 的失败冷却](https://github.com/ZhuLinsen/daily_stock_analysis/blob/80f0582/data_provider/efinance_fetcher.py)。
+
+### MCP 和自动化
+
+Agent、其他 Python 项目和定时任务直接调用上述接口。MCP 客户端以仓库为工作目录启动 `uv run --frozen --extra mcp fundforge-mcp`。其他工作目录可用以下客户端配置，替换为实际仓库路径。
+
+```json
+{
+  "mcpServers": {
+    "fundforge": {
+      "command": "uv",
+      "args": ["--directory", "/path/to/FundForge", "run", "--frozen", "--extra", "mcp", "fundforge-mcp"]
+    }
+  }
+}
+```
+
+工具包括 `fund_filings`、`fund_holdings`、`fund_rankings`、`qdii`、`institutional_holdings`、`search_funds`、`fund_detail`、`nav_history`、`search_stocks`、`quote`、`kline`、`company_profile`、`financial_statements`、`valuation`、`dividends`、`stock_detail`、`screen`、`compare`、`backtest` 和 `research_dashboard`。详情会记录快照，对比可能写入缓存。测试时通过 `FUNDFORGE_HOME` 隔离运行目录，如已配置 `FUNDFORGE_DATABASE_URL` 也要切换到测试库。使用 `uv run --frozen --extra mcp pytest` 验证。
 
 ## 数据流
 
@@ -22,7 +152,9 @@
 
 | 值 | 行为 |
 | --- | --- |
-| `legacy` | 默认，Python 直接请求天天基金及东方财富，取不到详情时查询本地记录 |
+| `integrated` | 默认，按字段汇总同花顺、东财和证监会，新浪补充估值。上游均不可用时优先读取 24 小时内的研究快照并保留采集时间 |
+| `ths` | 仅在线请求同花顺。没有东财的分红拆分、经理雷达等补充字段 |
+| `legacy` | Python 直接请求天天基金及东方财富，取不到详情时查询本地记录 |
 | `data_service` | 调用 TypeScript 服务并映射到统一详情结构，失败返回明确错误 |
 | `auto` | 先检查数据服务返回的基本信息、估值、净值、持仓、风险、收益和配置，未通过时切换到 Python 来源 |
 

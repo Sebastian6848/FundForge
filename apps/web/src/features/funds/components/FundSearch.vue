@@ -11,8 +11,8 @@
         v-model="searchKeyword"
         @input="handleSearch"
         @keyup.enter="performSearch"
-        :placeholder="compact ? '搜索基金代码、名称或拼音…' : '输入基金代码或名称搜索…'"
-        class="search-input"
+        :placeholder="compact ? '搜索基金名称、拼音或代码' : '输入基金代码或名称搜索…'"
+        class="search-input" aria-label="搜索基金"
       />
       <button type="button" @click="performSearch" class="search-btn">搜索</button>
       <button
@@ -35,12 +35,12 @@
       <div
         v-for="fund in searchResults"
         :key="fund.CODE"
-        class="fund-item"
+        class="search-item"
         @click="selectFund(fund)"
       >
-        <span class="fund-code tabular-nums">{{ fund.CODE }}</span>
-        <span class="fund-name">{{ fund.NAME }}</span>
-        <span class="fund-type">{{ fund.TYPE || '基金' }}</span>
+        <span class="search-code tabular-nums">{{ fund.CODE }}</span>
+        <span class="search-name">{{ fund.NAME }}</span>
+        <span class="search-type">{{ fund.TYPE || '基金' }}</span>
       </div>
     </div>
 
@@ -149,6 +149,7 @@ export default {
 }
 </script>
 
+<style scoped src="../../../shared/components/instrument-search.css"></style>
 <style scoped>
 .fund-search {
   position: relative;
@@ -168,67 +169,17 @@ export default {
   box-shadow: none;
 }
 
-.search-box {
-  position: relative;
-  display: flex;
-  gap: 6px;
-  align-items: center;
-}
-
-.search-icon {
-  position: absolute;
-  left: 11px;
-  top: 50%;
-  transform: translateY(-50%);
-  color: var(--text-tertiary);
-  display: flex;
-  align-items: center;
-  pointer-events: none;
-}
-
 .search-input {
-  flex: 1;
-  min-width: 120px;
-  height: 34px;
-  padding: 0 12px 0 34px;
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-md);
-  background: var(--bg-subtle);
-  color: var(--text-primary);
-  font-size: 13px;
-  transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
-}
-
-.search-input:focus {
-  outline: none;
-  background: var(--bg-surface);
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-soft);
-}
-
-.search-btn {
-  height: 34px;
-  padding: 0 14px;
-  background: var(--accent);
-  color: var(--text-inverse);
-  border: none;
-  border-radius: var(--radius-md);
-  cursor: pointer;
-  font-weight: 600;
-  font-size: 12.5px;
-  white-space: nowrap;
-  transition: background-color 0.15s ease;
-}
-
-.search-btn:hover {
-  background: var(--accent-hover);
+  padding-right: 38px;
 }
 
 .refresh-btn {
-  width: 34px;
-  height: 34px;
-  border: 1px solid var(--border-default);
-  background: var(--bg-surface);
+  position: absolute;
+  right: 68px;
+  width: 28px;
+  height: 28px;
+  border: none;
+  background: transparent;
   color: var(--text-secondary);
   border-radius: var(--radius-md);
   cursor: pointer;
@@ -260,62 +211,6 @@ export default {
 
 @keyframes spin {
   to { transform: rotate(360deg); }
-}
-
-.search-results {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 0;
-  right: 0;
-  z-index: 1000;
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-md);
-  max-height: 280px;
-  overflow-y: auto;
-  background: var(--bg-surface);
-  box-shadow: var(--shadow-popover);
-  padding: 4px;
-}
-
-.fund-item {
-  padding: 8px 10px;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  transition: background-color 0.12s ease;
-}
-
-.fund-item:hover {
-  background: var(--bg-hover);
-}
-
-.fund-code {
-  font-weight: 600;
-  color: var(--accent);
-  font-size: 12.5px;
-  min-width: 56px;
-}
-
-.fund-name {
-  flex: 1;
-  color: var(--text-primary);
-  font-size: 13px;
-  font-weight: 500;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.fund-type {
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--text-secondary);
-  background: var(--bg-muted);
-  padding: 2px 7px;
-  border-radius: var(--radius-sm);
-  white-space: nowrap;
 }
 
 .loading {

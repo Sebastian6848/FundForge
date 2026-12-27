@@ -1,10 +1,54 @@
 import datetime
 import json
 import time
+from zoneinfo import ZoneInfo
 
 import requests
 
 from fundforge.data.cache.market import MarketClient
+from fundforge.data.cleaning.series import number
+
+SPOT = {"JO_71": "黄金9999", "JO_92233": "现货黄金", "JO_92232": "现货白银"}
+RETAIL = {"JO_52683": "中国黄金", "JO_42660": "周大福"}
+
+
+def _price(value):
+    price = number(value)
+    return price if price and price > 0 else None
+
+
+def parse_spot(data):
+    result = []
+    for code, fallback in (SPOT | RETAIL).items():
+        row = data.get(code)
+        if not isinstance(row, dict):
+            continue
+        price = _price(row.get("q63"))
+        timestamp = number(row.get("time"))
+        if not price or not timestamp or timestamp <= 0:
+            continue
+        try:
+            quoted = datetime.datetime.fromtimestamp(timestamp / 1000, ZoneInfo("Asia/Shanghai"))
+        except (ValueError, OSError, OverflowError):
+            continue
+        previous = _price(row.get("q2"))
+        change = price - previous if previous else None
+        result.append(
+            {
+                "name": RETAIL.get(code) or row.get("showName") or fallback,
+                "retail": code in RETAIL,
+                "price": price,
+                "change": round(change, 6) if previous else None,
+                "change_pct": f"{change / previous * 100:.2f}%" if previous else None,
+                "open": _price(row.get("q1")),
+                "high": _price(row.get("q3")),
+                "low": _price(row.get("q4")),
+                "prev_close": previous,
+                "update_time": quoted.strftime("%Y-%m-%d %H:%M:%S"),
+                "unit": row.get("unit", ""),
+            }
+        )
+    return result
 
 
 class MetalsClient(MarketClient):
@@ -29,44 +73,13 @@ class MetalsClient(MarketClient):
             }
 
             url = "https://api.jijinhao.com/quoteCenter/realTime.htm"
-            params = {"codes": "JO_71,JO_92233,JO_92232,JO_75", "_": str(int(time.time() * 1000))}
+            params = {"codes": ",".join(SPOT | RETAIL), "_": str(int(time.time() * 1000))}
 
             response = requests.get(url, headers=headers, params=params, timeout=10, verify=False)
             raw = response.text.replace("var quote_json = ", "")
-            data = json.loads(raw)
-
-            result = []
-            if data:
-                code_map = {
-                    "JO_71": "黄金T+D",
-                    "JO_92233": "国际黄金",
-                    "JO_92232": "国际白银",
-                    "JO_75": "白银T+D",
-                }
-
-                for code in ["JO_71", "JO_92233", "JO_92232"]:
-                    if code in data:
-                        d = data[code]
-                        update_time = ""
-                        if d.get("time"):
-                            update_time = datetime.datetime.fromtimestamp(d["time"] / 1000).strftime(
-                                "%Y-%m-%d %H:%M:%S"
-                            )
-
-                        result.append(
-                            {
-                                "name": d.get("showName", code_map.get(code, code)),
-                                "price": round(d.get("q63", 0), 2),
-                                "change": round(d.get("q70", 0), 2),
-                                "change_pct": f"{round(d.get('q80', 0), 2)}%",
-                                "open": round(d.get("q1", 0), 2),
-                                "high": round(d.get("q3", 0), 2),
-                                "low": round(d.get("q4", 0), 2),
-                                "prev_close": round(d.get("q2", 0), 2),
-                                "update_time": update_time,
-                                "unit": d.get("unit", ""),
-                            }
-                        )
+            result = parse_spot(json.loads(raw))
+            if not result:
+                return {"success": False, "error": "暂无有效现货报价", "data": []}
 
             data = {
                 "success": True,
@@ -76,7 +89,15 @@ class MetalsClient(MarketClient):
             self._set_cache(cache_key, data, "gold_realtime")
             return data
 
-        except Exception as e:
+        except (
+            requests.RequestException,
+            ValueError,
+            TypeError,
+            KeyError,
+            AttributeError,
+            OSError,
+            OverflowError,
+        ) as e:
             return {"success": False, "error": str(e), "data": []}
 
     # ==================== 黄金历史价格 ====================
@@ -150,10 +171,16 @@ class MetalsClient(MarketClient):
             self._set_cache(cache_key, data, "gold_history")
             return data
 
-        except Exception as e:
+        except (
+            requests.RequestException,
+            ValueError,
+            TypeError,
+            KeyError,
+            AttributeError,
+            OSError,
+            OverflowError,
+        ) as e:
             return {"success": False, "error": str(e), "data": []}
-
-    # ==================== 近7日A股成交量 ====================
 
 
 metals = MetalsClient()

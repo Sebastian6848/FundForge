@@ -1,6 +1,14 @@
 import api from '../../shared/api/client'
 
 export const marketAPI = {
+  sessions: () => api.get('/market/sessions'),
+  world: region => api.get('/market/world', { params: { region } }),
+  heatmap: (market, signal) => api.get('/market/heatmap', { params: { market }, signal }),
+  trends: group => api.get('/market/trends', { params: { group } }),
+  worldNews: () => api.get('/market/world-news'),
+  metals: () => api.get('/market/gold/realtime'),
+  volume: () => api.get('/market/volume'),
+
   // 获取市场概览（汇总数据）
   getOverview() {
     return api.get('/market/overview')
@@ -9,16 +17,6 @@ export const marketAPI = {
   // 获取7x24快讯
   getFlashNews(count = 30, page = 1) {
     return api.get(`/market/news?count=${count}&page=${page}`)
-  },
-
-  // 获取行业板块排行
-  getSectorRank(limit = 90) {
-    return api.get(`/market/sectors?limit=${limit}`)
-  },
-
-  // 获取历史金价
-  getGoldHistory(days = 10) {
-    return api.get(`/market/gold/history?days=${days}`)
   },
 
   // 获取多指数分时数据

@@ -11,7 +11,7 @@ node -e 'process.exit(Number(process.versions.node.split(".")[0]) < 18 ? 1 : 0)'
 }
 
 if command -v uv >/dev/null; then
-  uv sync --frozen
+  uv sync --frozen --inexact
 else
   [[ -x .venv/bin/python ]] || python3 -m venv .venv
   .venv/bin/python -m pip install -e .
@@ -23,8 +23,13 @@ for dir in services/data-bridge apps/web; do
   fi
 done
 for dir in . services/data-bridge; do
-  if [[ ! -e "$dir/.env" ]]; then cp "$dir/.env.example" "$dir/.env"; fi
+  if [[ ! -e "$dir/.env" && -f "$dir/.env.example" ]]; then
+    cp -n "$dir/.env.example" "$dir/.env"
+  fi
 done
+
+FLASK_PORT="$(.venv/bin/python scripts/dev/api_port.py)"
+export FLASK_PORT
 
 # 每个服务使用独立进程组，退出时一并停止热重载产生的子进程。
 pids=()
@@ -40,7 +45,7 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 echo '启动开发服务，按 Ctrl+C 全部停止。'
-echo '前端 http://localhost:5173  后端 http://localhost:5000  数据服务默认端口 3100'
+echo "前端 http://localhost:5173  后端 http://127.0.0.1:$FLASK_PORT  数据服务默认端口 3100"
 setsid .venv/bin/python -u -m apps.api.server &
 pids+=("$!")
 (cd services/data-bridge && exec setsid npm run dev) &

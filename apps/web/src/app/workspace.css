@@ -362,26 +362,6 @@
   max-height: none !important;
 }
 
-.rail-panel-body .sector-rank-container {
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-.rail-panel-body .sector-content {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-height: 0;
-  overflow: hidden;
-}
-
-.rail-panel-body .sector-list {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-}
-
 /* ==================== 定投回测布局 ==================== */
 .backtest-layout {
   display: grid;
@@ -531,4 +511,15 @@
   .workspace-main {
     padding: 14px;
   }
+}
+
+@media (min-width: 901px) {
+  .workspace-topbar {
+    display: grid;
+    grid-template-columns: minmax(158px, 1fr) minmax(0, 440px) minmax(198px, 1fr);
+  }
+  .workspace-topbar > :nth-child(3) { justify-self: end; }
+}
+@media (max-width: 900px) {
+  .topbar-search { flex-basis: 100%; }
 }

@@ -5,8 +5,8 @@ export const fundAPI = {
     return api.get(`/fund/${code}/holdings`, { params: { report_date: reportDate } })
   },
 
-  getRankings(params) {
-    return api.get("/fund/rankings", { params })
+  getRankings(params, signal) {
+    return api.get("/fund/rankings", { params, signal })
   },
 
   // 搜索基金

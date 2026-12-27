@@ -12,6 +12,7 @@ dependencies = [
     "baostock==0.8.9",
     "beautifulsoup4>=4.12,<5",
     "curl-cffi>=0.5",
+    "exchange-calendars>=4.13.4",
     "flask>=3.1,<4",
     "flask-cors>=5",
     "python-dotenv>=1",

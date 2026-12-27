@@ -1,6 +1,8 @@
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 
+from fundforge.data.cleaning.series import number
+from fundforge.data.markets.dashboard.world import supplement
 from fundforge.data.markets.news import news
 from fundforge.data.markets.sectors import get_market_data_service
 from fundforge.data.providers.baidu.api import volume
@@ -51,18 +53,20 @@ def get_sector_constituents(code):
 
 
 def get_market_index():
-    """
-    获取市场指数汇总 – DataService first, Python fallback
-    GET /api/market/index
-    """
     try:
         result = bridge.indices()
-        if result:
-            return result
-    except DataServiceError as e:
-        print(f"market index: DataService unavailable, using Python provider: {e}")
-
-    return index_client.get_market_index()
+    except DataServiceError:
+        result = None
+    items = [row for row in (result or {}).get("data", []) if (number(row.get("price")) or 0) > 0]
+    if not items:
+        result = index_client.get_market_index()
+        items = [row for row in result.get("data", []) if (number(row.get("price")) or 0) > 0]
+    for item in items:
+        item.setdefault("source", result.get("source", "data_service"))
+    supplement(items)
+    if not items:
+        return result
+    return {"success": True, "data": items, "update_time": datetime.now().strftime("%Y-%m-%d %H:%M:%S")}
 
 
 def _safe_float(value) -> float:

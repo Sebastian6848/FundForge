@@ -50,3 +50,28 @@ def trading_volume():
 @bp.get("/indices/intraday")
 def intraday():
     return jsonify(gateway.intraday())
+
+
+@bp.get("/sessions")
+def sessions():
+    return jsonify(gateway.market_sessions())
+
+
+@bp.get("/world")
+def world():
+    return jsonify(gateway.world_market(request.args.get("region", "asia")))
+
+
+@bp.get("/heatmap")
+def heatmap():
+    return jsonify(gateway.market_heatmap(request.args.get("market", "cn")))
+
+
+@bp.get("/world-news")
+def world_news():
+    return jsonify(gateway.world_news())
+
+
+@bp.get("/trends")
+def trends():
+    return jsonify(gateway.market_trends(request.args.get("group", "cn")))

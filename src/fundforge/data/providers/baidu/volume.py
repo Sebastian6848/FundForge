@@ -1,76 +1,67 @@
 import datetime
 
+from fundforge.data.cleaning.series import day, number
+
 from .client import MarketClient
 
 
 class VolumeClient(MarketClient):
-    def get_a_volume_7days(self) -> dict:
-        """
-        获取近7日A股成交量（沪深北三市）
-        数据源：百度股市通
-
-        Returns:
-            dict: {'success': bool, 'data': list, 'update_time': str}
-        """
-        series_name = "a_volume_7days"
-        cached = self._get_cache(series_name)
-        if cached:
-            return cached
-
-        try:
-            url = "https://finance.pae.baidu.com/sapi/v1/metrictrend"
-            params = {
+    def turnover(self):
+        """Daily turnover in CNY 100 million, aligned by trading date."""
+        response = self.baidu_session.get(
+            "https://finance.pae.baidu.com/sapi/v1/metrictrend",
+            params={
                 "financeType": "index",
                 "market": "ab",
                 "code": "000001",
                 "targetType": "market",
                 "metric": "amount",
                 "finClientType": "pc",
+            },
+            timeout=10,
+            verify=False,
+        ).json()
+        if str(response.get("ResultCode")) != "0":
+            return []
+        markets = {}
+        for key, series in zip(
+            ("total", "shanghai", "shenzhen", "beijing"), response["Result"]["trend"], strict=True
+        ):
+            values = {}
+            for row in series["content"]:
+                amount = number(row.get("data", {}).get("amount"))
+                if amount is None or amount <= 0:
+                    continue
+                try:
+                    values[day(row.get("marketDate"))] = amount
+                except ValueError:
+                    continue
+            markets[key] = values
+        dates = set.intersection(*(set(values) for values in markets.values()))
+        return [
+            {"date": date, **{key: values[date] for key, values in markets.items()}}
+            for date in sorted(dates)[-60:]
+        ]
+
+    def get_a_volume_7days(self) -> dict:
+        series_name = "a_volume_7days"
+        cached = self._get_cache(series_name)
+        if cached:
+            return cached
+        try:
+            result = [
+                {key: value if key == "date" else f"{value:.2f}亿" for key, value in row.items()}
+                for row in reversed(self.turnover()[-7:])
+            ]
+            data = {
+                "success": bool(result),
+                "data": result,
+                "update_time": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             }
-
-            response = self.baidu_session.get(url, params=params, timeout=10, verify=False)
-
-            if str(response.json().get("ResultCode")) == "0":
-                trend = response.json()["Result"]["trend"]
-                result = []
-
-                # 近8天的日期（包括今天）
-                today = datetime.datetime.now()
-                dates = [(today - datetime.timedelta(days=i)).strftime("%Y-%m-%d") for i in range(8)]
-
-                for date in dates:
-                    total = trend[0]
-                    sh = trend[1]
-                    sz = trend[2]
-                    bj = trend[3]
-
-                    total_data = [x for x in total["content"] if x["marketDate"] == date]
-                    sh_data = [x for x in sh["content"] if x["marketDate"] == date]
-                    sz_data = [x for x in sz["content"] if x["marketDate"] == date]
-                    bj_data = [x for x in bj["content"] if x["marketDate"] == date]
-
-                    if total_data and sh_data and sz_data and bj_data:
-                        result.append(
-                            {
-                                "date": date,
-                                "total": total_data[0]["data"]["amount"] + "亿",
-                                "shanghai": sh_data[0]["data"]["amount"] + "亿",
-                                "shenzhen": sz_data[0]["data"]["amount"] + "亿",
-                                "beijing": bj_data[0]["data"]["amount"] + "亿",
-                            }
-                        )
-
-                data = {
-                    "success": True,
-                    "data": result,
-                    "update_time": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-                }
+            if result:
                 self._set_cache(series_name, data, series_name)
-                return data
-
-            return {"success": False, "error": "获取成交量数据失败", "data": []}
-
-        except Exception as e:
+            return data
+        except Exception as e:  # noqa: BLE001 - preserve the legacy response on provider errors
             return {"success": False, "error": str(e), "data": []}
 
 
