@@ -74,15 +74,15 @@ def test_nav_fallback_quality_and_dates(monkeypatch):
     assert result["source"] == "ths"
     assert result["failed_sources"] == ["data_service"]
     assert result["data"] == [
-        dict(date="2024-02-01", net_worth=1.23, equity_return=0.2, dividend=None),
-        dict(date="2024-02-02", net_worth=1.24, equity_return=None, dividend=None),
+        {"date": "2024-02-01", "net_worth": 1.23, "equity_return": 0.2, "dividend": None},
+        {"date": "2024-02-02", "net_worth": 1.24, "equity_return": None, "dividend": None},
     ]
 
 
 def test_ths_checks_identity(monkeypatch):
     monkeypatch.setattr(ths, "profile", lambda code: {"basic_info": {"is_hb": False}})
     monkeypatch.setattr(ths, "get", lambda url: 'var dwjz_000001=[["20240102","1.1"]];')
-    assert nav.ths_nav("000001") == [dict(date="20240102", nav="1.1")]
+    assert nav.ths_nav("000001") == [{"date": "20240102", "nav": "1.1"}]
     assert nav.ths_nav("000002") == []
 
 
@@ -106,7 +106,7 @@ def test_quote_cache_recovery_and_units(monkeypatch):
     )
     monkeypatch.setattr(tencent, "get_realtime_quote", q)
     monkeypatch.setattr(
-        prices, "sina_quote", lambda _: dict(code="600519", price="12", prevClose="10", volume=400)
+        prices, "sina_quote", lambda _: {"code": "600519", "price": "12", "prevClose": "10", "volume": 400}
     )
     data = DataGateway()
     first = data.quote("600519")
@@ -126,7 +126,7 @@ def test_yahoo_closed_interval_and_timezone(monkeypatch):
 
     ticker = Mock()
     ticker.history.return_value = pd.DataFrame(
-        [dict(Open=4, High=6, Low=3, Close=5, Volume=250)],
+        [{"Open": 4, "High": 6, "Low": 3, "Close": 5, "Volume": 250}],
         index=pd.DatetimeIndex(["2024-02-01"], tz="Asia/Tokyo"),
     )
     factory = Mock(return_value=ticker)
@@ -140,7 +140,7 @@ def test_yahoo_closed_interval_and_timezone(monkeypatch):
 
 
 def test_kline_invalid_ohlc_and_empty_trigger_fallback(monkeypatch):
-    bar = dict(date="20240201", open=1, close=2, high=3, low=1, volume="10")
+    bar = {"date": "20240201", "open": 1, "close": 2, "high": 3, "low": 1, "volume": "10"}
     monkeypatch.setattr(tencent, "get_kline", lambda *a, **k: [dict(bar, high=1)])
     monkeypatch.setattr(prices.eastmoney_prices.market, "get_a_stock_kline", lambda *a, **k: [])
     monkeypatch.setenv("DISABLE_AKSHARE_FALLBACK", "1")
@@ -156,7 +156,7 @@ def test_no_unadjusted_substitution(monkeypatch):
     monkeypatch.setattr(
         tencent,
         "get_json",
-        lambda *a, **k: dict(code=0, data={"sh600519": {"day": [["2024-01-01", 2, 2, 2, 2, 2]]}}),
+        lambda *a, **k: {"code": 0, "data": {"sh600519": {"day": [["2024-01-01", 2, 2, 2, 2, 2]]}}},
     )
     assert not tencent.get_kline("600519", adjust="qfq")
     assert tencent.get_kline("600519", adjust="none")
@@ -166,7 +166,7 @@ def test_http_and_sdk_use_same_data(monkeypatch):
     from apps.api.main import create_app
 
     monkeypatch.setattr(gateway._queries, "_cache", {})
-    fetch = Mock(return_value=[dict(date="2024-02-01", open=1, close=2, high=3, low=1, volume="10")])
+    fetch = Mock(return_value=[{"date": "2024-02-01", "open": 1, "close": 2, "high": 3, "low": 1, "volume": "10"}])
     monkeypatch.setattr(tencent, "get_kline", fetch)
     result = FundForge.kline("sh600519")
     assert result["data"][0]["volume"] == 1000
@@ -178,7 +178,7 @@ def test_http_and_sdk_use_same_data(monkeypatch):
 
 
 def test_holdings_units():
-    portfolio = map_holdings(dict(data=dict(items=[dict(stockCode="600519", ratio=0.035)], bondCodes=["1"])))
+    portfolio = map_holdings({"data": {"items": [{"stockCode": "600519", "ratio": 0.035}], "bondCodes": ["1"]}})
     assert portfolio["stock_codes"][0]["ratio"] == 3.5
     assert portfolio["bond_codes"] == ["1"]
 
@@ -209,9 +209,9 @@ def test_tushare_optional_adapter(monkeypatch):
     monkeypatch.setattr(requests, "post", post)
     result = DataGateway().nav_history("1", "2024-01-01", "2024-01-03")
     assert result["source"] == "tushare" and result["data"][0]["net_worth"] == 1.25
-    assert post.call_args.kwargs["json"]["params"] == dict(
-        ts_code="000001.OF", start_date="20240101", end_date="20240103"
-    )
+    assert post.call_args.kwargs["json"]["params"] == {
+        "ts_code": "000001.OF", "start_date": "20240101", "end_date": "20240103"
+    }
 
 
 def test_eastmoney_does_not_return_truncated_pages(monkeypatch):
@@ -219,7 +219,7 @@ def test_eastmoney_does_not_return_truncated_pages(monkeypatch):
     for day in ["01", "02"]:
         response = Mock()
         response.json.return_value = {
-            "Data": {"LSJZList": [dict(FSRQ="2024-01-" + day, DWJZ="1.12")]},
+            "Data": {"LSJZList": [{"FSRQ": "2024-01-" + day, "DWJZ": "1.12"}]},
             "TotalCount": 2,
         }
         responses.append(response)
@@ -230,7 +230,7 @@ def test_eastmoney_does_not_return_truncated_pages(monkeypatch):
 
 
 def test_hk_tencent_shares_and_time(monkeypatch):
-    row = dict(code="00700", price=20, volume=300, marketCap=100, amount=6000, as_of="2024/01/01 11:30:00")
+    row = {"code": "00700", "price": 20, "volume": 300, "marketCap": 100, "amount": 6000, "as_of": "2024/01/01 11:30:00"}
     monkeypatch.setattr(tencent, "get_realtime_quote", lambda code: row)
     result = DataGateway().quote("hk00700")["data"]
     assert result["as_of"] == "2024-01-01T11:30:00"
@@ -265,3 +265,46 @@ def test_research_http_bypasses_response_cache(monkeypatch):
     assert http.get(url, ttl=0) == "first"
     assert http.get(url, ttl=0) == "second"
     assert http.get(url) == "old"
+
+
+@pytest.mark.parametrize("ticker,key,factor", [
+    ("000001", "sz000001", 100), ("688981", "sh688981", 1),
+    ("920001", "bj920001", 100), ("00700", "hk00700", 1),
+])
+def test_minute_prices_and_cache(monkeypatch, ticker, key, factor):
+    from apps.api.main import create_app
+
+    monkeypatch.setattr(gateway._queries, "_cache", {})
+    session = {"date": "20250401", "data": ["0930 10 5", "0931 11 8 850", "0932 0 9", "0933 11 10"]}
+    fetch = Mock(return_value={"data": {key: {"data": session}}})
+    monkeypatch.setattr(tencent, "get_json", fetch)
+    result = FundForge.stock_intraday(ticker)
+    assert [r["volume"] for r in result["data"]] == [5 * factor, 3 * factor, factor]
+    client = create_app(initialize_database=False).test_client()
+    path = f"/api/stock/{ticker}/intraday"
+    row = client.get(path).json["data"][1]
+    assert row == {"date": "2025-04-01", "time": "09:31", "price": 11,
+                   "volume": 3 if key.startswith("hk") else 3 * factor / 100}
+    fetch.assert_called_once()
+    assert client.get(path + "?refresh=1").status_code == 200
+    assert fetch.call_count == 2
+
+
+def test_minute_fallback_isolates_sessions(monkeypatch):
+    from fundforge.data.markets import market
+
+    monkeypatch.setattr(market, "tencent_minutes", lambda code: [])
+    rows = [
+        {"date": "2025-04-01", "time": "15:00", "price": 10},
+        {"date": "2025-04-02", "time": "09:31", "price": 12, "volume": -1},
+        {"date": "2025-04-02", "time": "09:30", "price": 11},
+        {"date": "2025-04-02", "time": "09:31", "price": float("nan")},
+        {"date": "2025-04-02", "time": "25:01", "price": 13},
+    ]
+    monkeypatch.setattr(market, "yahoo_minutes", lambda code: rows)
+    api = DataGateway()
+    result = api.stock_intraday("000001")
+    assert result["fallback"] and result["upstream"] == "yahoo"
+    assert [r["price"] for r in result["data"]] == [11, 12]
+    assert result["data"][-1]["volume"] is None
+    assert not api.stock_intraday("000001", source="tencent")["success"]

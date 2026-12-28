@@ -1,7 +1,7 @@
 from flask import Blueprint, jsonify, request
 
-from fundforge.data.gateway import gateway
 from fundforge.data.cleaning.series import invalid, is_mainland
+from fundforge.data.gateway import gateway
 
 bp = Blueprint('market', __name__)
 
@@ -25,6 +25,13 @@ def get_stock_quote(code):
         return jsonify(result), 404
     row = result["data"]
     return jsonify(dict(result, data=_display_row(row, row["exchange"] in ("sh", "sz", "bj"))))
+
+
+@bp.get('/api/stock/<code>/intraday')
+def get_stock_intraday(code):
+    result = gateway.stock_intraday(code, **_options())
+    mainland = is_mainland(result["symbol"])
+    return _response(dict(result, data=[_display_row(row, mainland) for row in result["data"]]))
 
 
 @bp.get('/api/stock/<code>/kline')

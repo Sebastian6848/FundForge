@@ -200,3 +200,24 @@ def select(candidates, normalize, minimum=1):
         "total_count": 0,
         "error": "No valid data from available providers",
     }
+
+
+def minute_series(rows):
+    """Keep only the latest exchange-local session and one price per minute."""
+    points = {}
+    for row in rows:
+        price = number(row.get("price"))
+        stamp = row.get("time") or ""
+        if not price or price <= 0 or not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", stamp):
+            continue
+        try:
+            session = day(row["date"])
+        except (KeyError, ValueError):
+            continue
+        volume = number(row.get("volume"))
+        points.setdefault(session, {})[stamp] = {
+            "date": session, "time": stamp, "price": price,
+            "volume": volume if volume is not None and volume >= 0 else None,
+        }
+    latest = points[max(points)] if points else {}
+    return [latest[key] for key in sorted(latest)]

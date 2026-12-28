@@ -16,7 +16,7 @@
 
 - `eastmoney/` 下的 `fund/` 管理净值、详情、估值、披露、排行和基金目录，`equity/` 管理个股报价、搜索、财报和代码转换，`market_data/` 管理 K 线、板块、ETF、快讯和行情熔断。
 - `ths/` 管理同花顺基金、分红和板块，`csrc/` 管理法定披露，`cninfo/` 管理巨潮统计和公司信息，`jisilu/` 管理 QDII，`tushare/` 管理单位净值。
-- `tencent/` 管理腾讯报价、K 线和搜索，`sina/` 管理新浪行情、估值、财报和 ETF，`baostock/` 隔离行情子进程，`biying/` 和 `mairui/` 分别提供港股和 A 股名录。
+- `tencent/` 管理腾讯报价、分时、K 线和搜索，`prices.py` 将累计量转为每分钟股数，`yahoo/prices.py` 提供海外分钟行情和回退，两者由 `markets/market.py` 调度并经 `cleaning/series.py` 过滤，`sina/` 管理新浪行情、估值、财报和 ETF，`baostock/` 隔离行情子进程，`biying/` 和 `mairui/` 分别提供港股和 A 股名录。
 - `yahoo/`、`nasdaq/`、`stockanalysis/`、`tradingview/` 管理海外数据。各自维护交易所编码和字段格式。
 - `tradingview/board.py` 维护全球报价、行业与证券范围，`yahoo/board.py` 维护日内分时、海外指数成交量和商品期货日线，`cnn/` 管理情绪指数，`sse/` 管理上交所休市日补充。跨源组合归 `markets/dashboard/`，缓存归 `cache/dashboard.py`。
 - `bbc/`、`cnbc/`、`dowjones/`、`ft/`、`ecb/`、`federalreserve/` 各自维护 RSS 入口，复用 `infrastructure/http/rss.py`。新闻汇总按频道展示，BBC 中英文与道琼斯旗下 MarketWatch、华尔街日报分别共享上游。

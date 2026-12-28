@@ -64,3 +64,31 @@ def mainland_bars(code, period, adjust, start, end):
         return
     for row in rows:
         yield dict(row, volume=_volume_in_shares(code, row.get("volume")))
+
+
+def minute_prices(code):
+    """Tencent minute volumes are cumulative, with the same units as quotes."""
+    hk = code.endswith(".HK")
+    key = "hk" + code[:-3].zfill(5) if hk else code
+    payload = tencent.get_json(
+        "https://web.ifzq.gtimg.cn/appstock/app/minute/query",
+        params={"code": key}, referer=tencent.TENCENT_REFERER, timeout=5, max_retries=0,
+    )
+    session = payload["data"][key]["data"]
+    previous = 0
+    last_time = ""
+    for line in session["data"]:
+        fields = line.split()
+        if len(fields) < 3:
+            previous = None
+            continue
+        stamp, price, total = fields[:3]
+        if len(stamp) != 4 or not stamp.isdigit() or stamp <= last_time:
+            continue
+        last_time = stamp
+        current = number(total) if hk else _volume_in_shares(code, total)
+        volume = None
+        if current is not None and previous is not None and current >= previous:
+            volume = current - previous
+        previous = current if current is not None and current >= 0 else None
+        yield {"date": session["date"], "time": stamp[:2] + ":" + stamp[2:], "price": price, "volume": volume}

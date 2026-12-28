@@ -1,4 +1,4 @@
-import { ref, watch } from 'vue'
+import { ref, toValue, watch } from 'vue'
 import client from '../../shared/api/client'
 
 export const searchStocks = (q, signal) =>
@@ -21,7 +21,7 @@ export function useStockData(props, path, params = () => ({})) {
       pending.value = true
       failed.value = false
       try {
-        const { data } = await client.get('/stock/' + encodeURIComponent(code) + '/' + path, {
+        const { data } = await client.get('/stock/' + encodeURIComponent(code) + '/' + toValue(path), {
           params: { ...query, refresh: reload ? 1 : 0 },
           signal: controller.signal,
           timeout: 45000

@@ -6,7 +6,16 @@ import re
 from fundforge.data.cache.queries import QueryCache
 from fundforge.data.cleaning import listings as world
 from fundforge.data.cleaning.equity import market
-from fundforge.data.cleaning.series import bounds, invalid, is_mainland, quote, select, series, symbol
+from fundforge.data.cleaning.series import (
+    bounds,
+    invalid,
+    is_mainland,
+    minute_series,
+    quote,
+    select,
+    series,
+    symbol,
+)
 from fundforge.data.markets import overview, prices
 from fundforge.data.markets.dashboard import headlines, heatmap, sessions, trends
 from fundforge.data.markets.dashboard import world as global_board
@@ -17,7 +26,9 @@ from fundforge.data.providers.jijinhao.api import metals
 from fundforge.data.providers.nasdaq.api import equity as nasdaq
 from fundforge.data.providers.sina.api import indices
 from fundforge.data.providers.stockanalysis.api import equity as stockanalysis
+from fundforge.data.providers.tencent.api import minute_prices as tencent_minutes
 from fundforge.data.providers.tradingview.api import equity as tradingview
+from fundforge.data.providers.yahoo.api import minute_prices as yahoo_minutes
 
 
 class MarketGateway(EquityResearch):
@@ -71,6 +82,18 @@ class MarketGateway(EquityResearch):
             ),
             symbol=ticker,
         )
+
+    def stock_intraday(self, code: str, *, source: str = "auto", refresh: bool = False) -> dict:
+        """Latest session, unadjusted minute prices in local exchange time. Volume in shares."""
+        ticker = symbol(code)
+        sources = []
+        if is_mainland(ticker) or ticker.endswith(".HK"):
+            sources.append(("tencent", lambda: tencent_minutes(ticker)))
+        sources.append(("yfinance", lambda: yahoo_minutes(ticker)))
+        result = self._query(
+            ("stock_intraday", ticker, source), choose(sources, source), minute_series, refresh, ttl=30
+        )
+        return dict(result, symbol=ticker, currency=world.listing_currency(ticker), period="1m", adjust="none")
 
     def kline(
         self,

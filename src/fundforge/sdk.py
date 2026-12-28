@@ -7,8 +7,8 @@ from sqlalchemy.orm import Session
 
 from fundforge.analytics.risk import calculate_risk_metrics
 from fundforge.backtesting.service import run_backtest
-from fundforge.data.gateway import gateway
 from fundforge.data.cache.snapshots import read_snapshot
+from fundforge.data.gateway import gateway
 from fundforge.funds.codes import _normalize_fund_code
 from fundforge.infrastructure.database.session import SessionLocal, init_db
 
@@ -34,6 +34,7 @@ class FundForge:
     dividends = staticmethod(gateway.dividends)
     stock_detail = staticmethod(gateway.stock_detail)
     quote = staticmethod(gateway.quote)
+    stock_intraday = staticmethod(gateway.stock_intraday)
     kline = staticmethod(gateway.kline)
 
     def holdings(self, code: str, report_date: str = "", source: str = "auto") -> dict:

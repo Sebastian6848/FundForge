@@ -49,6 +49,7 @@ def test_stdio_round_trip(tmp_path):
                 "dividends",
                 "stock_detail",
                 "quote",
+                "stock_intraday",
                 "kline",
                 "compare",
                 "backtest",

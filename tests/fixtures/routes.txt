@@ -38,6 +38,7 @@ GET /api/research/sector-summary
 GET /api/stock/<code>/detail
 GET /api/stock/<code>/dividends
 GET /api/stock/<code>/financials
+GET /api/stock/<code>/intraday
 GET /api/stock/<code>/kline
 GET /api/stock/<code>/profile
 GET /api/stock/<code>/quote

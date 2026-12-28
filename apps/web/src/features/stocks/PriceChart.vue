@@ -3,18 +3,22 @@
     <div class="row">
       <h3>行情走势</h3>
       <div class="tools">
-        <SegmentedControl v-model="period" :items="periods" aria-label="K 线周期" />
-        <select v-model="adjust" aria-label="复权口径">
+        <SegmentedControl v-model="period" :items="periods" aria-label="行情周期" />
+        <select v-if="!minute" v-model="adjust" aria-label="复权口径">
           <option value="qfq">前复权</option>
           <option value="none">不复权</option>
           <option v-if="domestic" value="hfq">后复权</option>
         </select>
-        <SegmentedControl v-model="view" :items="views" aria-label="行情视图" />
+        <SegmentedControl v-model="activeView" :items="minute ? minuteViews : views" aria-label="行情视图" />
       </div>
     </div>
     <DataStatus :resource="bars" />
     <template v-if="rows.length">
-      <div class="row ranges">
+      <div v-if="minute" class="row ranges">
+        <span>{{ rows[0].date }} · {{ rows.at(-1).time }}（交易所当地时间）</span>
+        <span>最新价 <b>{{ price(rows.at(-1).price) }}</b></span>
+      </div>
+      <div v-else class="row ranges">
         <div class="tools">
           <button
             v-for="(label, key) in ranges"
@@ -30,14 +34,22 @@
         >
       </div>
       <div
-        v-show="view !== 'table'"
+        v-show="activeView !== 'table'"
         ref="plot"
         class="price-plot"
         role="img"
         aria-label="价格与成交量，可切换明细查看各期数据"
       ></div>
-      <div v-if="view === 'table'" class="scroll price-plot">
-        <table class="ui-data-table">
+      <div v-if="activeView === 'table'" class="scroll price-plot">
+        <table v-if="minute" class="ui-data-table">
+          <thead><tr><th>时间</th><th>价格</th><th>分钟成交量（{{ unit }}）</th></tr></thead>
+          <tbody>
+            <tr v-for="r in [...rows].reverse()" :key="r.time">
+              <td>{{ r.time }}</td><td>{{ price(r.price) }}</td><td>{{ fmt(r.volume, 0) }}</td>
+            </tr>
+          </tbody>
+        </table>
+        <table v-else class="ui-data-table">
           <thead>
             <tr>
               <th>日期</th>
@@ -63,7 +75,8 @@
         </table>
       </div>
       <div class="row meta">
-        <span>{{ day(visible[0].date) }} 至 {{ day(visible.at(-1).date) }} · {{ visible.length }} 期</span>
+        <span v-if="minute">1 分钟 · 不复权 · 每分钟刷新，行情可能延迟</span>
+        <span v-else>{{ day(visible[0].date) }} 至 {{ day(visible.at(-1).date) }} · {{ visible.length }} 期</span>
         <span
           >{{ source(bars.response.value.source) }} · {{ bars.response.value.currency }} 成交量（{{
             unit
@@ -74,7 +87,7 @@
   </section>
 </template>
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { use } from 'echarts/core'
 import { CandlestickChart } from 'echarts/charts'
 import { useEChart, getChartPalette, baseTooltip } from '../../shared/chartTheme'
@@ -90,15 +103,35 @@ const period = ref('daily')
 const adjust = ref('qfq')
 const view = ref('candle')
 const range = ref('3m')
-const periods = choices({ daily: '日K', weekly: '周K', monthly: '月K' })
+const minute = computed(() => period.value === 'intraday')
+const minuteView = ref('line')
+const activeView = computed({
+  get: () => minute.value ? minuteView.value : view.value,
+  set: (value) => { (minute.value ? minuteView : view).value = value }
+})
+const minuteViews = choices({ line: '折线', table: '明细' })
+const periods = choices({ intraday: '分时', daily: '日K', weekly: '周K', monthly: '月K' })
 const views = choices({ candle: '蜡烛', line: '折线', table: '明细' })
 const ranges = { '1m': '1月', '3m': '3月', '6m': '6月', '1y': '1年', all: '全部' }
-const bars = useStockData(props, 'kline', () => ({ period: period.value, adjust: adjust.value }))
+const bars = useStockData(props, () => minute.value ? 'intraday' : 'kline',
+  () => minute.value ? {} : { period: period.value, adjust: adjust.value })
+watch(minute, (enabled, _, cleanup) => {
+  if (!enabled) return
+  const update = () => {
+    if (!document.hidden && !bars.pending.value) bars.retry()
+  }
+  const timer = setInterval(update, 60000)
+  document.addEventListener('visibilitychange', update)
+  cleanup(() => {
+    clearInterval(timer)
+    document.removeEventListener('visibilitychange', update)
+  })
+})
 const rows = computed(() => bars.response.value?.data || [])
 const unit = computed(() => (mainland(bars.response.value?.symbol) ? '手' : '股'))
 const day = (d) => d.slice(0, 4) + '-' + d.slice(4, 6) + '-' + d.slice(6)
 const visible = computed(() => {
-  if (range.value === 'all' || !rows.value.length) return rows.value
+  if (minute.value || range.value === 'all' || !rows.value.length) return rows.value
   const end = new Date(day(rows.value.at(-1).date))
   const date = end.getUTCDate()
   end.setUTCMonth(end.getUTCMonth() - { '1m': 1, '3m': 3, '6m': 6, '1y': 12 }[range.value], 1)
@@ -116,7 +149,13 @@ useEChart(
     const p = getChartPalette(dark)
     const data = visible.value
     if (!data.length) return null
-    const dates = data.map((r) => day(r.date))
+    const intraday = minute.value
+    const dates = data.map((r) => intraday ? r.time : day(r.date))
+    const volumeColor = (row, i) => {
+      if (!intraday) return row.close >= row.open ? p.up : p.down
+      if (!i || row.price === data[i - 1].price) return p.textSecondary
+      return row.price > data[i - 1].price ? p.up : p.down
+    }
     const grids = [
       { top: 12, height: '65%' },
       { top: '74%', bottom: 28 }
@@ -131,7 +170,7 @@ useEChart(
         gridIndex: i,
         axisTick: { show: false },
         axisLine: { lineStyle: { color: p.axisLine } },
-        axisLabel: { show: !!i, color: p.textSecondary, hideOverlap: true, formatter: (d) => d.slice(2) }
+        axisLabel: { show: !!i, color: p.textSecondary, hideOverlap: true, formatter: (d) => intraday ? d : d.slice(2) }
       })),
       yAxis: grids.map((_, i) => ({
         type: 'value',
@@ -144,6 +183,11 @@ useEChart(
       tooltip: baseTooltip(dark, {
         formatter: (items) => {
           const r = data[items[0].dataIndex]
+          if (intraday) return [
+            r.date + ' ' + r.time,
+            '价格  ' + price(r.price),
+            '分钟成交量  ' + compact(r.volume) + unit.value
+          ].join('<br>')
           return [
             day(r.date),
             '开盘  ' + price(r.open),
@@ -155,11 +199,11 @@ useEChart(
         }
       }),
       series: [
-        view.value === 'line'
+        activeView.value === 'line'
           ? {
               type: 'line',
-              showSymbol: false,
-              data: data.map((r) => r.close),
+              showSymbol: data.length === 1,
+              data: data.map((r) => intraday ? r.price : r.close),
               lineStyle: { color: p.primary },
               areaStyle: { color: p.primaryArea }
             }
@@ -172,14 +216,14 @@ useEChart(
           type: 'bar',
           xAxisIndex: 1,
           yAxisIndex: 1,
-          data: data.map((r) => ({
+          data: data.map((r, i) => ({
             value: r.volume,
-            itemStyle: { color: r.close >= r.open ? p.up : p.down, opacity: 0.65 }
+            itemStyle: { color: volumeColor(r, i), opacity: 0.65 }
           }))
         }
       ]
     }
   },
-  [visible, view]
+  [visible, activeView]
 )
 </script>

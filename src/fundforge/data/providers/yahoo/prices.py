@@ -71,3 +71,16 @@ def yahoo_bars(code, period, adjust, start, end):
         }
         for r in frame.itertuples()
     ]
+
+
+def minute_prices(code):
+    import yfinance as yf
+
+    frame = yf.Ticker(yahoo_symbol(code)).history(
+        period="1d", interval="1m", auto_adjust=False, prepost=False, timeout=6
+    )
+    for row in frame.itertuples():
+        yield {
+            "date": row.Index.date(), "time": row.Index.strftime("%H:%M"),
+            "price": row.Close, "volume": row.Volume,
+        }

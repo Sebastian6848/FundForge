@@ -33,6 +33,7 @@ def create_server(sdk: FundForge):
     server.add_tool(
         sdk.kline, description="OHLCV with inclusive dates. Volume in shares. Adjust can be qfq, none or hfq."
     )
+    server.add_tool(sdk.stock_intraday)
     server.add_tool(sdk.company_profile, description="Company profile by listed symbol.")
     server.add_tool(
         sdk.financial_statements,

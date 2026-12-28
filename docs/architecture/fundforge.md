@@ -45,6 +45,7 @@ dashboard = FundForge.research_dashboard()
 - 沪深北支持 `sh600519`、`600519.SH` 或六位代码，港股支持 `hk00700`、`00700`、`0700.HK`。SDK 报价和 K 线成交量为股，金额和市值以交易币种为单位，涨跌幅为百分点。原股票 HTTP 接口为兼容 Vue，内地成交量继续返回手，K 线日期返回 `YYYYMMDD`。
 - 日期范围含两端，返回交易所本地日期 `YYYY-MM-DD`。净值字段为 `net_worth`，按日期升序，缺失日收益保留空值。HTTP 查询示例为 `GET /api/fund/110022/nav-history?startDate=20240101&endDate=20240201`，可传 `snapshot_id`。
 - 行情缓存 60 秒，可传 `refresh=True` 跳过读取。采集时间 `update_time` 与报价时间 `data.as_of` 含义不同。`data.kind` 的 `daily_bar` 表示日线快照，`delayed` 表示延迟行情。免费来源不保证实时性。
+- `GET /api/stock/<code>/intraday` 对应 SDK 和 MCP 的 `stock_intraday`。按交易所当地日期 `date` 和时间 `time` 返回最近交易日的分钟价 `price` 和该分钟成交量 `volume`。不复权，SDK 用股，HTTP 内地用手，其余用股。沪深北、港股优先腾讯，缺失回退至 yfinance，其他市场使用 yfinance。成功结果缓存 30 秒，行情可能延迟。
 - K 线支持 `daily`、`weekly`、`monthly`。复权参数为 `none`、`qfq`（默认）、`hfq`。yfinance 不提供后复权，前复权使用其自动调整口径，标记 `adjustment_basis=yahoo_auto_adjust`。不同供应商的调整因子和周月日期可能不同。
 
 ### 全球市场大盘
