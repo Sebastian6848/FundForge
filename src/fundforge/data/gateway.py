@@ -12,7 +12,6 @@ from fundforge.data.markets import overview
 from fundforge.data.markets.market import MarketGateway
 from fundforge.data.providers.data_bridge.api import DataServiceError, references
 from fundforge.data.providers.data_bridge.api import fund_detail as _get_fund_detail_from_data_service
-from fundforge.data.providers.data_bridge.api import screening_snapshot as bridge_screening_snapshot
 from fundforge.data.providers.eastmoney.api import fund_api
 from fundforge.funds.codes import _normalize_fund_code
 from fundforge.infrastructure.cache.fund_list import get_fund_list_cache
@@ -310,16 +309,6 @@ class DataGateway(MarketGateway):
     @staticmethod
     def stock_references(codes, timeout=4):
         return references(codes, timeout)
-
-    @staticmethod
-    def screening_snapshot(type_code):
-        try:
-            result = bridge_screening_snapshot(type_code)
-            if result.get("items"):
-                return result
-        except (DataServiceError, KeyError, TypeError, AttributeError):
-            pass
-        return fund_rankings.screening_fallback(type_code)
 
 
 gateway = DataGateway()

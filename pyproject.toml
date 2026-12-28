@@ -26,7 +26,6 @@ dev = ["pytest>=8", "ruff>=0.12"]
 
 [project.scripts]
 fundforge-api = "apps.api.server:main"
-fundforge-worker = "apps.worker.main:main"
 fundforge-mcp = "fundforge.mcp_server:main"
 
 [project.optional-dependencies]
@@ -39,7 +38,7 @@ package-dir = {fundforge = "src/fundforge", apps = "apps"}
 
 [tool.setuptools.packages.find]
 where = [".", "src"]
-include = ["fundforge", "fundforge.*", "apps", "apps.api*", "apps.worker*"]
+include = ["fundforge", "fundforge.*", "apps", "apps.api*"]
 namespaces = false
 
 [tool.pytest.ini_options]

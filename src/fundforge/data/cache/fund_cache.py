@@ -1,4 +1,4 @@
-"""Shared writes for research, comparison and screening. The caller owns the transaction."""
+"""Shared writes for research and comparison. The caller owns the transaction."""
 
 from datetime import datetime
 

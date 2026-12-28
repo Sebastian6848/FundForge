@@ -1,4 +1,4 @@
-"""Shared paths for the API, worker, SDK and data providers."""
+"""Shared paths for the API, SDK and data providers."""
 
 import os
 from pathlib import Path

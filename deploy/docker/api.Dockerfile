@@ -12,7 +12,6 @@ COPY pyproject.toml uv.lock ./
 RUN pip install --no-cache-dir uv==0.13.9 && uv export --frozen --no-dev --no-emit-project -o /tmp/requirements.txt >/dev/null && pip install --no-cache-dir -r /tmp/requirements.txt
 COPY src/ /app/src/
 COPY apps/api/ /app/apps/api/
-COPY apps/worker/ /app/apps/worker/
 COPY apps/__init__.py /app/apps/
 COPY --from=web /web/dist/ /app/apps/web/dist/
 RUN useradd --create-home --uid 5678 appuser && mkdir -p /app/storage && chown appuser /app/storage

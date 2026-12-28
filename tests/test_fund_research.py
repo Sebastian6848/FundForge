@@ -16,7 +16,7 @@ from fundforge import DataGateway, FundForge
 from fundforge.core.errors import ServiceError
 from fundforge.data.cache import http
 from fundforge.data.cleaning.rankings import FIELDS
-from fundforge.data.funds import fund_rankings, nav, public_funds
+from fundforge.data.funds import fund_rankings, fund_research, nav, public_funds
 from fundforge.data.providers.eastmoney.fund import public as em_public
 from fundforge.data.providers.eastmoney.fund import rankings as em_rank
 from fundforge.data.providers.eastmoney.fund import research as em
@@ -183,15 +183,6 @@ def test_rankings_are_pinned_and_paginated(fixture, monkeypatch):
     assert page["data"][0]["return1y"] == 2.4 and page["data"][0]["rank"] == 21
     assert not sdk.rankings(source="eastmoney")["success"]
     assert client.get("/api/fund/rankings?page_size=501").status_code == 400
-    fetch = Mock(
-        side_effect=[
-            dict(success=True, source="ths", total_count=501, data=[dict(code=CODE)]),
-            dict(success=False, data=[]),
-        ]
-    )
-    monkeypatch.setattr(fund_rankings, "rankings", fetch)
-    assert fund_rankings.screening_fallback("gp")["failedPages"] == [2]
-    assert fetch.call_args.kwargs["source"] == "ths"
 
 
 def test_independent_sources(fixture, monkeypatch):
@@ -278,7 +269,6 @@ def test_partial_refresh_preserves_profile_and_zero_returns(fixture):
     from datetime import datetime, timedelta
 
     from fundforge.data.cache.fund_cache import save_sections
-    from fundforge.data.pipelines.snapshots import _save_screening_snapshot_item
     from fundforge.infrastructure.database.models import FundBasicInfo, FundTrend
 
     sdk, _ = fixture
@@ -296,7 +286,7 @@ def test_partial_refresh_preserves_profile_and_zero_returns(fixture):
         rec = db.query(FundBasicInfo).one()
         rec.updated_time = datetime.now() - timedelta(days=8)
         db.commit()
-        _save_screening_snapshot_item(db, dict(code=CODE, name="示例", return1y=0), {})
+        save_sections(db, CODE, {"performance": {"1_year_return": 0}})
         db.commit()
         save_sections(
             db,
@@ -330,7 +320,7 @@ def test_nav_join_uses_dates_and_does_not_extend_history(fixture, monkeypatch):
 def test_inconsistent_ranking_is_rejected(fixture, monkeypatch):
     sdk, client = fixture
     row = dict(code=CODE, name="示例")
-    monkeypatch.setattr(fund_rankings, "eastmoney_page", lambda *args: ([row, row], 100))
+    monkeypatch.setattr(fund_rankings, "eastmoney_page", lambda *args, **kwargs: ([row, row], 100))
     assert not sdk.rankings(source="eastmoney")["success"]
     assert client.get("/api/fund/rankings?page=NaN").status_code == 400
     assert client.get("/api/fund/institutional-holdings?report_date=20240331&limit=n").status_code == 400
@@ -413,3 +403,78 @@ def test_partial_history_does_not_erase_fof_archive(fixture, monkeypatch):
     assert sdk.holdings(CODE, stamp, "eastmoney")["bond_codes"] == [bond]
     cached = sdk.holdings(CODE, stamp, "eastmoney")
     assert cached["cached"] and cached["fund_codes"] == [fund]
+
+
+def test_detail_industry_requires_matching_report_and_stock(fixture, monkeypatch):
+    stamp = "2025-03-31"
+    stock = dict(code="000001", ratio=3, change_pct_points=-0.23, market_value_10k_cny=120)
+    report = public_funds.portfolio([stock, dict(stock, code="000002")], [], [], stamp, "ths")
+    monkeypatch.setattr(ths, "holdings", lambda *_: report)
+    extra = public_funds.portfolio([dict(stock, industry="银行", ratio=9)], [], [], stamp, "eastmoney")
+    fetch = Mock(return_value=extra)
+    monkeypatch.setattr(public_funds, "eastmoney_holdings", fetch)
+    assert fund_research._detail_holdings(CODE, True)["stock_codes"] == report["stock_codes"]
+    fetch.assert_not_called()
+    result = fund_research._detail_holdings(CODE, False)
+    for key in ("stock_codes", "stock_codes_new"):
+        assert result[key][0] == dict(stock, industry="银行")
+        assert not result[key][1].get("industry")
+    extra["report_date"] = "2024-12-31"
+    assert fund_research._detail_holdings(CODE, False)["stock_codes"] == report["stock_codes"]
+    fetch.side_effect = ConnectionError()
+    assert fund_research._detail_holdings(CODE, False)["stock_codes"] == report["stock_codes"]
+
+
+def test_archive_charts_extend_recent_data(monkeypatch):
+    def table(headers, rows):
+        head = "".join(f"<th>{cell}</th>" for cell in headers.split())
+        body = "".join(
+            "<tr>" + "".join(f"<td>{cell}</td>" for cell in row.split()) + "</tr>"
+            for row in rows
+        )
+        return f"<title>{CODE}</title><table class='comm'><tr>{head}</tr>{body}</table>"
+
+    def archive(url, **kwargs):
+        if "gmbd" in url:
+            assert "mode=0" in url and CODE in kwargs["referer"]
+            return table(
+                "日期 期间申购（亿份） 期间赎回（亿份） 期末总份额（亿份） 期末净资产（亿元） 净资产变动率",
+                ["2024-03-31 1 0 12 19 4%", "invalid 1 2 3 4 5", "2014-09-30 0 --- 9 10 -2.5%",
+                 "2014-06-27 --- --- --- 11 ---"],
+            )
+        if "cyrjg" in url:
+            return table(
+                "公告日期 机构持有比例 个人持有比例 内部持有比例 总份额（亿份）",
+                ["2014-12-31 40% 60% 0.12% 12"],
+            )
+        return table(
+            "报告期 股票占净比 债券占净比 现金占净比 净资产（亿元）",
+            ["2014-09-30 90% --- 8% 13"],
+        )
+
+    monkeypatch.setattr(em, "get", archive)
+    sections = {
+        "scale_history": em.scale_history(CODE),
+        "holder_structure": em.holder_history(CODE),
+        "asset_allocation": em.allocation_history(CODE),
+    }
+    detail = {"scale_fluctuation": {
+        "categories": ["2024-03-31", "2024-06-30"],
+        "series": [{"y": 19.01}, {"y": 23}],
+    }}
+    origins = {}
+    fund_research._extend_charts(detail, sections, origins)
+    assert detail["scale_fluctuation"]["series"] == [
+        {"y": 11, "mom": None}, {"y": 10, "mom": "-2.50%"}, {"y": 19.01}, {"y": 23}
+    ]
+    flows = detail["subscription_redemption"]
+    assert flows["categories"] == ["2014-09-30", "2024-03-31"]
+    assert flows["series"][1]["data"] == [None, 0]
+    assert detail["asset_allocation"]["series"][-1]["data"] == [13]
+    assert detail["holder_structure"]["series"][2]["data"] == [0.12]
+    assert set(origins) == set(detail)
+    fund_research._extend_charts(detail, {}, origins)
+    assert detail["subscription_redemption"] == flows
+    monkeypatch.setattr(em, "get", lambda *a, **kw: table("日期 错误单位", ["2014-09-30 20"]))
+    with pytest.raises(ValueError):
+        em.scale_history(CODE)

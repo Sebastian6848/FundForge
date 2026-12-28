@@ -38,10 +38,3 @@ def fund_detail(fund_code: str) -> dict:
         "fallback": False,
     }
     return result
-
-
-def screening_snapshot(type_code):
-    result = get_data_service_client().get_fund_screening_snapshot([type_code], page_size=500, sort="1nzf")[
-        "data"
-    ]
-    return result

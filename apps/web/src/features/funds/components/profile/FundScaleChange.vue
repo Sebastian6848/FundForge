@@ -1,6 +1,7 @@
 <template>
   <UiCard
     title="基金规模变动"
+    :meta="fluctuationScale?.categories?.length ? `${fluctuationScale.categories.length} 期` : ''"
     :expandable="expandable"
     :expanded="isExpanded"
     @expand="$emit('expand')"
@@ -49,6 +50,7 @@ import {
   baseTooltip,
   flatBarRadius,
   getChartPalette,
+  historyZoom,
   useEChart
 } from '../../../../shared/chartTheme'
 
@@ -86,7 +88,8 @@ export default {
       if (!hasData.value) return null
       const p = getChartPalette(dark)
       return {
-        grid: { left: 6, right: 8, top: 28, bottom: 10, containLabel: true },
+        dataZoom: historyZoom(categories.value.length, dark, 4),
+        grid: { left: 6, right: 8, top: 28, bottom: categories.value.length > 8 ? 28 : 10, containLabel: true },
         tooltip: baseTooltip(dark, {
           axisPointer: { type: 'shadow', shadowStyle: { color: p.pointerShadow } },
           formatter: (params) => {
@@ -122,7 +125,7 @@ export default {
             borderRadius: flatBarRadius(true)
           },
           label: {
-            show: true,
+            show: categories.value.length <= 6,
             position: 'top',
             distance: 5,
             color: p.textSecondary,

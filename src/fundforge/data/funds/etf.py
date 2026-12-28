@@ -1,3 +1,4 @@
+import logging
 import time
 
 from fundforge.data.cache.queries import QueryCache
@@ -53,6 +54,6 @@ def etf_quotes(limit=500):
     try:
         rows = list(eastmoney.etf_quotes(limit))
     except Exception as exc:
-        print(f"ETF tracking: eastmoney direct unavailable: {exc}", flush=True)
+        logging.getLogger(__name__).debug("Eastmoney ETF quotes unavailable: %s", exc)
         rows = sina.etf_quotes(limit)
     yield from rows

@@ -1,7 +1,6 @@
 """Public sina capabilities."""
 
 from . import etf as etf
-from . import industry as industry
 from . import statements as statements
 from .indices import indices as indices
 from .prices import overseas_sina_quote as overseas_sina_quote

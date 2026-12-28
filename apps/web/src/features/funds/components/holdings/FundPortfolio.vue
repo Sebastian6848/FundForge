@@ -14,6 +14,8 @@
             <th class="col-rank">#</th>
             <th>股票</th>
             <th v-if="hasRatioData" class="text-right">占比</th>
+            <th class="text-right" title="持仓占净值比例变动，单位为百分点">占比变动<small>（百分点）</small></th>
+            <th class="text-right">持仓市值<small>（万元）</small></th>
             <th class="text-right col-ind">行业</th>
           </tr>
         </thead>
@@ -29,7 +31,7 @@
               <span class="rank-num" :class="{ 'is-top': index < 3 }">{{ index + 1 }}</span>
             </td>
             <td class="col-stock">
-              <div class="stock-name">{{ stock.name }}</div>
+              <div class="stock-name" :title="stock.name">{{ stock.name }}</div>
               <div class="stock-code tabular-nums">{{ stock.code }}</div>
             </td>
             <td v-if="hasRatioData" class="text-right col-ratio">
@@ -41,6 +43,12 @@
                 ></span>
               </span>
             </td>
+            <td class="text-right">
+              <span :class="{ 'ui-text-up': stock.change_pct_points > 0, 'ui-text-down': stock.change_pct_points < 0 }">
+                {{ formatValue(stock.change_pct_points, true) }}
+              </span>
+            </td>
+            <td class="text-right">{{ formatValue(stock.market_value_10k_cny) }}</td>
             <td class="text-right col-ind" :title="stock.industryText">
               <span class="ind-tag">{{ stock.industryText }}</span>
             </td>
@@ -66,13 +74,21 @@ export default {
     isExpanded: { type: Boolean, default: false }
   },
   setup(props) {
+    const formatValue = (value, signed = false) => {
+      if (value == null || value === '' || !Number.isFinite(Number(value))) return '—'
+      return Number(value).toLocaleString('zh-CN', {
+        minimumFractionDigits: 2, maximumFractionDigits: 2,
+        signDisplay: signed ? 'exceptZero' : 'auto'
+      })
+    }
     const parseHoldings = (codes) => {
       if (!codes || !Array.isArray(codes)) return []
       const displayIndustry = (item = {}) =>
         item.industry || item.industry_name || item.industryName || item.sector || item.sector_name || '未识别'
       const normalizeRatio = (value) => {
+        if (value == null || value === '') return null
         const num = Number(String(value ?? '').replace('%', ''))
-        return Number.isFinite(num) && num > 0 ? num : null
+        return Number.isFinite(num) && num >= 0 ? num : null
       }
 
       if (codes.length > 0 && typeof codes[0] === 'object' && codes[0] !== null) {
@@ -104,12 +120,11 @@ export default {
     })
 
     const hasStockData = computed(() => stockList.value.length > 0)
-    const hasRatioData = computed(() => stockList.value.some(stock => Number(stock.ratio) > 0))
+    const hasRatioData = computed(() => stockList.value.some(stock => stock.ratio != null))
     const maxRatio = computed(() => Math.max(...stockList.value.map(s => Number(s.ratio) || 0), 10))
 
     const formatRatio = (value) => {
-      const num = Number(value)
-      return Number.isFinite(num) && num > 0 ? `${num.toFixed(2)}%` : '--'
+      return value != null ? `${value.toFixed(2)}%` : '—'
     }
 
     return {
@@ -117,7 +132,8 @@ export default {
       hasStockData,
       hasRatioData,
       maxRatio,
-      formatRatio
+      formatRatio,
+      formatValue
     }
   }
 }
@@ -131,7 +147,15 @@ export default {
 
 .holdings-table th,
 .holdings-table td {
-  padding: 5px 12px;
+  padding: 5px 6px;
+  white-space: nowrap;
+}
+.holdings-table .text-right { text-align: right; }
+.holdings-table th small {
+  display: block;
+  font-weight: 400;
+  color: var(--text-secondary);
+  font-size: 10px;
 }
 
 .holding-row {
@@ -139,9 +163,9 @@ export default {
 }
 
 .col-rank {
-  width: 34px;
+  width: 28px;
   text-align: center;
-  padding-left: 14px !important;
+  padding-left: 8px !important;
   padding-right: 4px !important;
 }
 
@@ -164,7 +188,7 @@ export default {
 }
 
 .col-stock {
-  min-width: 0;
+  max-width: 120px;
 }
 
 .stock-name {
@@ -184,7 +208,7 @@ export default {
 }
 
 .col-ratio {
-  width: 78px;
+  width: 62px;
 }
 
 .ratio-val {
@@ -219,7 +243,7 @@ export default {
 
 .ind-tag {
   display: inline-block;
-  max-width: 68px;
+  max-width: 88px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

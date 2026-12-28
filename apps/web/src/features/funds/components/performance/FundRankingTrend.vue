@@ -1,6 +1,7 @@
 <template>
   <UiCard
     title="同类排名走势"
+    meta="击败同类"
     :expandable="expandable"
     :expanded="isExpanded"
     @expand="$emit('expand')"
@@ -28,7 +29,6 @@
             <tr>
               <th>日期</th>
               <th class="text-right">排名</th>
-              <th class="text-right">同类总数</th>
               <th class="text-right">击败同类</th>
             </tr>
           </thead>
@@ -36,7 +36,6 @@
             <tr v-for="(item, index) in recentRankings" :key="index">
               <td>{{ item.dateFormatted }}</td>
               <td class="text-right">{{ item.rank }}/{{ item.total_funds }}</td>
-              <td class="text-right">{{ item.total_funds }}</td>
               <td class="text-right" :class="getPercentClass(defeatPct(item))">
                 {{ defeatPct(item).toFixed(2) }}%
               </td>
@@ -67,7 +66,6 @@ export default {
   emits: ['expand'],
   props: {
     rateInSimilarType: { type: Array, default: () => [] },
-    rateInSimilarPercent: { type: Array, default: () => [] },
     expandable: { type: Boolean, default: false },
     isExpanded: { type: Boolean, default: false }
   },
@@ -95,30 +93,23 @@ export default {
 
     const combinedData = computed(() => {
       if (!hasRankingData.value) return []
-      const percentMap = new Map()
-      props.rateInSimilarPercent?.forEach(item => {
-        if (item.date !== undefined) percentMap.set(item.date, item.position_percentage)
-        else if (Array.isArray(item)) percentMap.set(item[0], item[1])
-      })
       const merged = props.rateInSimilarType.map(item => {
         if (item.date !== undefined) {
           return {
             x: new Date(item.date).getTime(),
             rank: item.rank,
             total_funds: item.total_funds,
-            dateFormatted: item.date,
-            percent: percentMap.get(item.date) ?? 0
+            dateFormatted: item.date
           }
         }
         return {
           x: item.x,
           rank: item.y,
           total_funds: item.sc,
-          dateFormatted: formatDate(item.x),
-          percent: percentMap.get(item.x) ?? 0
+          dateFormatted: formatDate(item.x)
         }
       })
-      return merged.slice().sort((a, b) => a.x - b.x)
+      return merged.filter(item => item.rank > 0 && Number(item.rank) <= Number(item.total_funds)).sort((a, b) => a.x - b.x)
     })
 
     const filteredData = computed(() => {
@@ -133,7 +124,7 @@ export default {
     const recentRankings = computed(() => filteredData.value.slice(-12).reverse())
 
     const defeatPct = (item) =>
-      item?.total_funds ? (1 - item.rank / item.total_funds) * 100 : 0
+      item?.total_funds ? (item.total_funds - item.rank) * 100 / item.total_funds : 0
 
     const getPercentClass = (val) => {
       if (val >= 75) return 'ui-text-up'
@@ -144,7 +135,7 @@ export default {
     const buildOption = (dark) => {
       if (!hasRankingData.value || !filteredData.value.length) return null
       const p = getChartPalette(dark)
-      const percentData = filteredData.value.map(item => [item.x, item.percent])
+      const percentData = filteredData.value.map(item => [item.x, defeatPct(item)])
       return {
         grid: { left: 10, right: 56, top: 14, bottom: 10, containLabel: true },
         tooltip: baseTooltip(dark, {
@@ -168,14 +159,14 @@ export default {
         },
         yAxis: {
           type: 'value',
-          inverse: true,
+          interval: 25,
           min: 0,
           max: 100,
           splitLine: baseSplitLine(dark),
           axisLabel: baseAxisLabel(dark, { formatter: '{value}%' })
         },
         series: [{
-          name: '同类排名',
+          name: '击败同类',
           type: 'line',
           data: percentData,
           smooth: false,
@@ -196,9 +187,9 @@ export default {
             },
             lineStyle: { type: 'dashed', width: 1, color: p.muted },
             data: [
-              { yAxis: 25, label: { formatter: '前25%' } },
+              { yAxis: 25, label: { formatter: '后25%' } },
               { yAxis: 50, label: { formatter: '前50%' } },
-              { yAxis: 75, label: { formatter: '后25%' } }
+              { yAxis: 75, label: { formatter: '前25%' } }
             ]
           }
         }]
@@ -208,8 +199,7 @@ export default {
     useEChart(rankingChartEl, buildOption, [
       selectedRange,
       viewMode,
-      () => props.rateInSimilarType,
-      () => props.rateInSimilarPercent
+      () => props.rateInSimilarType
     ])
 
     return {
@@ -228,6 +218,10 @@ export default {
 </script>
 
 <style scoped>
+@media (max-width: 560px) {
+  :deep(.ff-card-header) { flex-wrap: wrap; }
+}
+
 .ranking-body {
   flex: 1;
   min-height: 0;

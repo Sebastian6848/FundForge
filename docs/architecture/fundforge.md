@@ -7,12 +7,11 @@
 | 要改的功能 | 主要位置 | 对应测试 |
 | --- | --- | --- |
 | 基金详情和快照 | `data/pipelines/detail.py`、`data/gateway.py`、`data/cache/snapshots.py`、`application/funds.py` | `tests/test_platform.py` |
-| 行业标签、持仓归属 | `funds/industry.py`、`data/pipelines/` | `tests/test_fund_industry_classification.py` |
-| 风险指标、筛选 | `analytics/`、`screening/` | `tests/test_platform.py` |
+| 行业标签、持仓归属 | `funds/industry.py`、`analytics/exposure.py` | `tests/test_fund_industry_classification.py` |
+| 风险指标 | `analytics/risk.py` | `tests/test_platform.py` |
 | 回测和策略 | `backtesting/engine.py`、`backtesting/strategies/` | `tests/test_backtest_engine.py` |
 | 自选、分组和估值 | `portfolio/`、`data/pipelines/valuation.py` | `tests/test_platform.py` |
 | 市场行情、快讯与投研 | `market/`、`data/markets/market.py`、`application/research.py` | `tests/test_platform.py` |
-| 批量任务 | `jobs/`、仓库根目录的 `apps/worker/` | `tests/test_platform.py` |
 
 表中业务路径相对于 `src/fundforge/`。Web 端从 `apps/web/src/app/router.ts` 查页面，从 `features/<业务>/api.js` 查请求。工作台导航和对比状态由 Pinia 管理。页面使用哈希路由，Flask 仅需提供首页和静态资源。开发时 Vite 按进程环境变量 `FLASK_PORT` 转发 `/api`，默认端口为 5000。一键启动脚本通过 `scripts/dev/api_port.py` 为 Flask 和 Vite 选择同一端口。跨域部署可在构建前配置 `VITE_API_BASE_URL`。
 
@@ -29,7 +28,7 @@ bars = data.kline("7203.T", start_date="2024-01-01", end_date="2024-02-01")
 nav = data.nav_history("110022", "20240101", "20240201")
 if nav["success"]:
     print(nav["source"], nav["failed_sources"], nav["data"][-1])
-dashboard = FundForge().research_dashboard()
+dashboard = FundForge.research_dashboard()
 ```
 
 | 能力 | 自动尝试的来源 |
@@ -39,7 +38,7 @@ dashboard = FundForge().research_dashboard()
 | 沪深北和港股 K 线 | 北交所与科创板优先 AKShare 新浪。其他候选包括腾讯、东财、BaoStock（沪深）、Yahoo、Stock Analysis（沪深港日线） |
 | 美股 | 简单股票代码报价依次尝试腾讯、新浪、Nasdaq、Yahoo。历史行情优先 Yahoo，腾讯及 Stock Analysis 日线可回退 |
 | 其他市场 | 用 Yahoo 代码，例如 `7203.T`、`SAP.DE`。有明确交易所映射的股票还可尝试 TradingView 报价和 Stock Analysis 日线。指数如 `^GSPC` 走 Yahoo |
-| ETF 跟踪 | 东财、AKShare 新浪。看板读取本地快照和进程内排行缓存，`/api/research/etf-tracking?refresh=true` 发起刷新 |
+| ETF 跟踪 | `/api/research/etf-tracking` 每次联网请求东财或 AKShare 新浪，按返回样本的成交额排序 |
 
 `quote`、`kline` 和 `nav_history` 返回 `success`、`data`、`source`、`failed_sources`、`fallback` 和 `total_count`。失败、空数据或清洗后记录不足会换源。单次查询采用一个来源，不拼接不同复权序列。上游覆盖范围可能不同，使用历史数据前应核对首末日期。AKShare 的东财封装与东财直连可能同时失效。基金完整详情的来源策略见下节，单独的净值来源无法提供完整持仓。
 
@@ -123,7 +122,7 @@ Python、MCP 使用同名能力。HTTP 使用 `GET /api/stock/<code>/<路径>`�
 - [证监会公募基金披露平台](https://eid.csrc.gov.cn/fund/disclose/index.html)的文件按主基金归集，`primary_code` 为主代码，`basic_info.fund_code` 为查询份额。日报优先读精确匹配的份额表，禁止将其他份额净值填入当前序列。详情中的 `regulatory.recent` 对同日数据计算 `difference`（历史序列单位净值减披露单位净值），缺一方时不计算。只提供披露页所列文件，不批量下载 PDF。近期披露可以补充最新净值显示，不会写入历史净值序列。净值历史中可选 `cumulative_nav` 按日期对应累计净值，回测继续使用 `net_worth`。
 - `data/cache/fund_cache.py` 管理共享写入，缺失的档案字段和空序列不会清掉已有数据。披露持仓由 `data/cache/disclosures.py` 归档至 SQLite 的 `fund_disclosure`，主键为基金代码、报告期、来源。迁移 `0003_fund_disclosure` 随 `init_db` 执行。已获取持仓独立于 24 小时的详情快照，查询指定日期时若所有候选源都失败可读取同一期存档，响应含 `cached=true` 和 UTC 采集时间。指定来源时只读该来源。未指定报告期的持仓接口只返回在线结果。
 - 持仓和排行的来源参数为 `auto`、`ths` 或 `eastmoney`。指定报告期无明细时返回失败，禁止用最新一期代替。报告日是持仓截止日，不能视作公告日。披露可能只有重仓部分。持仓 `ratio`、收益、费率和溢价按百分数返回，1.2 表示 1.2%。`market_value_10k_cny` 为万元，`quantity_10k` 为万股或万份，缺失值保留空值。
-- 排行类别支持 `all/gp/hh/zq/zs/qdii/lof/fof`，FOF 使用东财。周期支持 `1m/3m/6m/1y/2y/3y/ytd/since`。每页 1 至 500 行。首次可自动选源，下一页传入首次响应中的 `source`。各站对指数、场内产品及份额类别的划分不同，禁止合并不同来源的名次。Vue、筛选回退和 ETF 业绩采集均固定同一批次的来源。
+- 排行类别支持 `all/gp/hh/zq/zs/qdii/lof/fof`，FOF 使用东财。周期支持 `1m/3m/6m/1y/2y/3y/ytd/since`。每页 1 至 500 行。首次可自动选源，下一页传入首次响应中的 `source`。各站对指数、场内产品及份额类别的划分不同，禁止合并不同来源的名次。Vue 和 ETF 业绩采集均固定同一批次的来源。
 - 详情用 `_data_source.sections` 标明各模块上游，`missing` 列出缺失的主要模块。`peer_performance` 分阶段、年度、季度给出涨幅、同类均值、名次及样本数。`fees_pct` 区分管理、托管、销售服务及最高申赎费。申购门槛和状态可能因渠道变化。`dividends.cash_per_10` 为每十份现金分红。
 - `money_market` 保存最多 90 个披露日的万份收益（元）及七日年化（%）。基金估值与正式净值分开，新浪估值时间晚于净值日时才补入实时估值。缺少普通单位净值时不构造虚拟序列。
 - 同花顺、东方财富、新浪、巨潮、集思录按实际站点区分。天天基金、基金移动接口和 AKShare 东财封装共用东财上游，数据桥是传输层。多条请求路径无法消除同一上游的故障。`public_funds.get` 使用有界进程缓存，连续三次连接失败、403、429 或服务端错误后对该主机冷却 60 秒。
@@ -144,7 +143,7 @@ Agent、其他 Python 项目和定时任务直接调用上述接口。MCP 客户
 }
 ```
 
-工具包括 `fund_filings`、`fund_holdings`、`fund_rankings`、`qdii`、`institutional_holdings`、`search_funds`、`fund_detail`、`nav_history`、`search_stocks`、`quote`、`kline`、`company_profile`、`financial_statements`、`valuation`、`dividends`、`stock_detail`、`screen`、`compare`、`backtest` 和 `research_dashboard`。详情会记录快照，对比可能写入缓存。测试时通过 `FUNDFORGE_HOME` 隔离运行目录，如已配置 `FUNDFORGE_DATABASE_URL` 也要切换到测试库。使用 `uv run --frozen --extra mcp pytest` 验证。
+工具包括 `fund_filings`、`fund_holdings`、`fund_rankings`、`qdii`、`institutional_holdings`、`search_funds`、`fund_detail`、`nav_history`、`search_stocks`、`quote`、`kline`、`company_profile`、`financial_statements`、`valuation`、`dividends`、`stock_detail`、`compare`、`backtest` 和 `research_dashboard`。详情会记录快照，对比可能写入缓存。测试时通过 `FUNDFORGE_HOME` 隔离运行目录，如已配置 `FUNDFORGE_DATABASE_URL` 也要切换到测试库。使用 `uv run --frozen --extra mcp pytest` 验证。
 
 ## 数据流
 
@@ -171,15 +170,9 @@ pinned = ff.snapshot("000001", detail["_snapshot"]["id"])
 metrics = ff.risk_metrics(pinned["net_worth_trend"])
 ```
 
-## 后台任务
-
-本地 `fundforge-api` 默认内置消费者。需要独立运行时，设置 `FUNDFORGE_WORKER=external`，另开终端执行 `uv run --frozen fundforge-worker`。使用 WSGI 应用工厂 `apps.api.main:create_app()` 时也要单独启动消费者。API 与 Worker 必须连接同一个 SQLite 文件。当前部署使用一个 Worker，同时承担每小时检查、每周刷新同类排名的工作。
-
-筛选更新与补风险共享一个活动任务名额，重复提交返回 409。行业重建独立去重。看板读取不会触发重建，刷新操作通过 POST 提交。任务状态保存在 `data_fetch_task` 中。超过一小时没有更新进度的运行中任务允许重新领取，最多执行三次。恢复会重跑任务并更新已有记录，无法从每一条中断位置精确续传。旧执行者无法覆盖新执行者或手动停止后的状态。停止操作在进度检查点生效，已提交的记录会保留。
-
 ## 运行时存储
 
-`src/fundforge/core/settings.py` 统一定义路径。API、Worker、SDK 和 Alembic 初始化数据库时都会创建以下目录。源码中的 `src/fundforge/data/` 只存放数据处理代码。
+`src/fundforge/core/settings.py` 统一定义路径。API、SDK 和 Alembic 初始化数据库时都会创建以下目录。源码中的 `src/fundforge/data/` 只存放数据处理代码。
 
 | 位置 | 用途 |
 | --- | --- |
@@ -191,12 +184,28 @@ metrics = ff.risk_metrics(pinned["net_worth_trend"])
 
 1. 停止原有 API、定时任务与数据服务。完整备份数据库和配置。若存在 SQLite WAL 文件，请在进程退出后使用 SQLite 备份接口制作一致性副本。
 2. 将 Python 配置放到根目录 `.env`，将数据服务配置放到 `services/data-bridge/.env`。把主库移至 `storage/database/funds.db`，历史备份单独放在 `storage/backups/`。缓存可按上表改名后移入，也可重新生成。已有 Docker 部署需要在启动前将原卷中的主库复制到新卷的 `database/funds.db`，并确保容器用户（UID 5678）有读写权限。应用不会探测或自动导入旧路径。已迁移的工作区请勿重复覆盖。密钥只存在本地配置中。
-3. 按根目录 README 安装并启动。首次启动创建缺失表并执行 Alembic 增量升级。旧进程中未完成的运行中任务标记为失败，需要重新提交。可执行 `uv run --frozen alembic current` 查看版本。使用 `FUNDFORGE_HOME` 可指定单独的配置、数据和静态文件根目录，应在进程启动前设置。测试可用 `FUNDFORGE_DATABASE_URL` 指向独立 SQLite 文件。
+3. 按根目录 README 安装并启动。首次启动创建缺失表并执行 Alembic 增量升级。历史迁移版本号继续兼容旧数据库，不清空已有记录。可执行 `uv run --frozen alembic current` 查看版本。使用 `FUNDFORGE_HOME` 可指定单独的配置、数据和静态文件根目录，应在进程启动前设置。测试可用 `FUNDFORGE_DATABASE_URL` 指向独立 SQLite 文件。
 4. 验证自选分组、详情和历史净值。需要回滚时停止新服务，保留升级后的数据副本，将升级前的一致性备份与对应旧版本代码、配置一起恢复。新写入内容不会自动合并回旧库。容器的命名卷需要单独备份，普通停机使用 `docker compose -f deploy/compose.yaml down`，避免删除卷。
 
 ## 已移除入口
 
-- 旧目录、启动文件和导入路径已删除。应用使用 `fundforge-api`、`fundforge-worker` 启动，脚本用 `from fundforge import FundForge`。
+- 旧目录、启动文件和导入路径已删除。应用使用 `fundforge-api` 启动，脚本用 `from fundforge import FundForge`。
 - Flask 的 `/api/data-service/*` 透传接口已删除。内部调用直接使用数据服务的 `/api/*`，例如开发环境的 `http://127.0.0.1:3100/api/health`。容器内使用 `http://data-bridge:3100/api`，默认只在 Compose 网络内可见。
 - 通用东方财富转发入口 `/api/eastmoney/*` 已删除。工作台通过 `/api/market/` 和 `/api/stock/` 下的业务接口访问行情。完整清单见 [routes.txt](../../tests/fixtures/routes.txt)。
 - 原单指数分时接口 `/api/market/sse` 已合并到 `/api/market/indices/intraday`，上证数据位于 `data.sh`。
+
+## 在线投研看板
+
+Vue 的分类表现和榜单交集在当前标签页的 `sessionStorage` 保存完整的在线结果，交集按基金类别和短期周期分别缓存。进入页签时，30 分钟内直接复用，30 分钟至 24 小时先显示再后台更新，满 24 小时丢弃。手动刷新始终联网，同一榜单的并发请求共用一次网络访问。失败时显示缓存获取时间，空结果和缺少分类的结果不写缓存。指数主题与 ETF 成交每次联网。
+
+下表路径以 `/api/research` 开头。接口无需数据库会话，排行用 `fresh=True` 跳过 HTTP 响应缓存，保留上游失败冷却。上游失败时显示缺失的分类或空结果，禁止用历史记录补齐。
+
+| GET 路径 | 返回范围 |
+| --- | --- |
+| `/fund-dashboard`、`/market-stats` | 每类近一年收益前 100 个份额的各期有效收益中位数、近一月正收益占比及来源。前者含分组明细，`limit` 只影响明细 |
+| `/ranking-overlap` | `category=gp/hh/zs/zq/qdii/fof`，`period=1m/3m/6m` 与近一年榜各取前 100，按份额代码匹配，保留各榜名次和净值日。同源两期无法取齐时返回 503 |
+| `/industry-performance` | 指数型年榜前 500 条中可由基金名称识别的主题分组，不能推断实际持仓行业 |
+| `/etf-tracking` | 最多 800 条场内报价，按成交额降序展示，缺失的换手率和折溢价率不补零 |
+| `/dashboard` | SDK、MCP 同用的在线汇总，含分类、主题、ETF。跨期比较单独调用 `FundForge.ranking_overlap` |
+
+旧的 `POST /api/research/rebuild-industry-performance` 和对应后台任务已移除。看板不再创建或维护 `fund_industry_performance` 和 `fund_etf_tracking`，已有数据库中的表和历史数据不做删除。

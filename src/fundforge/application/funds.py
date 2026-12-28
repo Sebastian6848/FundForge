@@ -6,7 +6,6 @@ from fundforge.funds.industry import _build_fund_industry_exposure
 from fundforge.infrastructure.database.models import (
     FundBasicInfo,
     FundRiskMetrics,
-    FundScreeningRank,
     FundTrend,
     FundWatchlist,
 )
@@ -46,7 +45,6 @@ def get_fund_data_versions(db, fund_code):
     basic = db.query(FundBasicInfo).filter(FundBasicInfo.fund_code == fund_code).first()
     trend = db.query(FundTrend).filter(FundTrend.fund_code == fund_code).first()
     risk = db.query(FundRiskMetrics).filter(FundRiskMetrics.fund_code == fund_code).first()
-    rank = db.query(FundScreeningRank).filter(FundScreeningRank.fund_code == fund_code).first()
 
     return {
         'fund_code': fund_code,
@@ -63,11 +61,6 @@ def get_fund_data_versions(db, fund_code):
             'updated_time': risk.updated_time.isoformat() if risk and risk.updated_time else None,
             'has_valid_data': risk.sharpe_ratio_1y is not None if risk else False,
         },
-        'screening_rank': {
-            'exists': rank is not None,
-            'updated_time': rank.updated_time.isoformat() if rank and rank.updated_time else None,
-            'pass_4433': (rank.pass_4433 == 1) if rank else None,
-        },
     }
 
 
@@ -80,9 +73,7 @@ def get_data_stats(db):
         'fund_risk_metrics': db.query(FundRiskMetrics)
         .filter(FundRiskMetrics.sharpe_ratio_1y.isnot(None))
         .count(),
-        'fund_screening_rank': db.query(FundScreeningRank).count(),
         'fund_watchlist': db.query(FundWatchlist).count(),
-        'pass_4433_count': db.query(FundScreeningRank).filter(FundScreeningRank.pass_4433 == 1).count(),
     }
 
     # 按类型统计

@@ -18,13 +18,13 @@ PERIODS = {
 }
 
 
-def eastmoney_page(category, period, page, size):
+def eastmoney_page(category, period, page, size, *, fresh=False):
     label = "" if category == "all" else category
     url = (
         "https://fund.eastmoney.com/data/rankhandler.aspx?op=ph&dt=kf"
         f"&ft={label}&rs=&gs=0&sc={PERIODS[period]}&st=desc&sd=&ed=&qdii=&tabSubtype=,,,,,&pi={page}&pn={size}&dx=1"
     )
-    text = get(url, referer="https://fund.eastmoney.com/data/fundranking.html")
+    text = get(url, ttl=0 if fresh else 300, referer="https://fund.eastmoney.com/data/fundranking.html")
     match = re.search(r"\bdatas\s*:\s*", text)
     total = re.search(r"\ballRecords\s*:\s*(\d+)", text)
     if not match or not total:

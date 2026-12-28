@@ -8,15 +8,15 @@
 | 选择来源、刷新、降级、合并结果 | `funds/`、`markets/` 和 `gateway.py` |
 | 日期、代码、数字、净值、财报、排行等通用规则 | `cleaning/`。保留缺失值，避免把空值转为零 |
 | 请求冷却、行情缓存、基金快照、披露存档 | `cache/http.py`、`cache/queries.py`、`cache/market.py`、`cache/sectors.py`、`cache/snapshots.py`、`cache/disclosures.py` |
-| 详情、对比、估值、行业、筛选快照的批量处理和数据库写入 | `pipelines/`。来源仅返回数据，禁止直接写业务表 |
+| 详情、对比、估值的处理和数据库写入 | `pipelines/`。来源仅返回数据，禁止直接写业务表 |
 
 ## 来源索引
 
 以下路径相对于 `providers/`。新增来源需提供独立目录和 `api.py`，新增能力时同步检查调用端和来源选择。不要在包导入时联网。
 
-- `eastmoney/` 下的 `fund/` 管理净值、详情、估值、披露、排行和基金目录，`equity/` 管理个股报价、搜索、财报和代码转换，`market_data/` 管理 K 线、板块、行业、ETF、快讯和行情熔断。
+- `eastmoney/` 下的 `fund/` 管理净值、详情、估值、披露、排行和基金目录，`equity/` 管理个股报价、搜索、财报和代码转换，`market_data/` 管理 K 线、板块、ETF、快讯和行情熔断。
 - `ths/` 管理同花顺基金、分红和板块，`csrc/` 管理法定披露，`cninfo/` 管理巨潮统计和公司信息，`jisilu/` 管理 QDII，`tushare/` 管理单位净值。
-- `tencent/` 管理腾讯报价、K 线和搜索，`sina/` 管理新浪行情、估值、财报、行业和 ETF，`baostock/` 隔离行情子进程，`biying/` 和 `mairui/` 分别提供港股和 A 股名录。
+- `tencent/` 管理腾讯报价、K 线和搜索，`sina/` 管理新浪行情、估值、财报和 ETF，`baostock/` 隔离行情子进程，`biying/` 和 `mairui/` 分别提供港股和 A 股名录。
 - `yahoo/`、`nasdaq/`、`stockanalysis/`、`tradingview/` 管理海外数据。各自维护交易所编码和字段格式。
 - `tradingview/board.py` 维护全球报价、行业与证券范围，`yahoo/board.py` 维护日内分时、海外指数成交量和商品期货日线，`cnn/` 管理情绪指数，`sse/` 管理上交所休市日补充。跨源组合归 `markets/dashboard/`，缓存归 `cache/dashboard.py`。
 - `bbc/`、`cnbc/`、`dowjones/`、`ft/`、`ecb/`、`federalreserve/` 各自维护 RSS 入口，复用 `infrastructure/http/rss.py`。新闻汇总按频道展示，BBC 中英文与道琼斯旗下 MarketWatch、华尔街日报分别共享上游。

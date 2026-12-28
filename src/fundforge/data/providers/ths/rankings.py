@@ -32,10 +32,10 @@ def supports_category(category):
     return bool(TYPES.get(category))
 
 
-def ths_page(category, period, page, size, code="0"):
+def ths_page(category, period, page, size, code="0", *, fresh=False):
     key = PERIODS[period]
     url = f"{BASE}/data/Net/info/{TYPES[category]}_{key}_desc_0_0_{page}_{size}_0_{code}_0_jsonp_g.html"
-    text = get(url)
+    text = get(url, ttl=0 if fresh else 300)
     raw = json.JSONDecoder().raw_decode(text.strip().removeprefix("g("))[0]["data"]
     items = []
     for r in (raw.get("data") or {}).values():

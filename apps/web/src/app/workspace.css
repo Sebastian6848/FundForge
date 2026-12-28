@@ -348,37 +348,11 @@
   min-height: 0;
 }
 
-.rail-panel-body {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.rail-panel-body > * {
+.market-home-rail > * {
   flex: 1;
   min-height: 0;
   height: 100%;
   max-height: none !important;
-}
-
-/* ==================== 定投回测布局 ==================== */
-.backtest-layout {
-  display: grid;
-  grid-template-columns: 300px minmax(0, 1fr);
-  gap: 16px;
-  align-items: start;
-}
-
-.backtest-side {
-  position: sticky;
-  top: 76px;
-  max-height: calc(100vh - 96px);
-  overflow-y: auto;
-}
-
-.backtest-main {
-  min-width: 0;
 }
 
 .workspace-footer {
@@ -389,6 +363,35 @@
 }
 
 /* ==================== 自选滑动抽屉 ==================== */
+.watchlist-trigger {
+  position: fixed;
+  z-index: 45;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 60px;
+  padding: 0;
+  border: 1px solid var(--border-default);
+  border-right: 0;
+  border-radius: 12px 0 0 12px;
+  background: var(--bg-surface);
+  color: var(--accent);
+  box-shadow: var(--shadow-sm);
+  cursor: pointer;
+  transition: width 160ms ease, background-color 160ms ease;
+}
+
+.watchlist-trigger:is(:hover, :focus-visible) {
+  width: 32px;
+  background: var(--accent);
+  color: white;
+}
+
+html:has(.drawer-overlay) { overflow: hidden; }
+
 .drawer-overlay {
   position: fixed;
   inset: 0;
@@ -438,7 +441,7 @@
 
 .drawer-slide-enter-active,
 .drawer-slide-leave-active {
-  transition: opacity 0.18s ease;
+  transition: opacity 0.22s ease;
 }
 
 .drawer-slide-enter-active .drawer-panel,
@@ -453,7 +456,7 @@
 
 .drawer-slide-enter-from .drawer-panel,
 .drawer-slide-leave-to .drawer-panel {
-  transform: translateX(32px);
+  transform: translateX(100%);
 }
 
 /* ==================== 响应式 ==================== */
@@ -464,13 +467,6 @@
   .market-home-rail {
     position: static;
     height: 500px;
-  }
-  .backtest-layout {
-    grid-template-columns: 1fr;
-  }
-  .backtest-side {
-    position: static;
-    max-height: 360px;
   }
 }
 

@@ -1,12 +1,13 @@
 <template>
   <UiCard
     title="资产配置"
+    :meta="assetAllocation?.categories?.length ? `${assetAllocation.categories.length} 期` : ''"
     :expandable="expandable"
     :expanded="isExpanded"
     @expand="$emit('expand')"
   >
     <template #actions>
-      <span v-if="hasLeverage" class="leverage-tag">存在杠杆</span>
+      <span v-if="hasLeverage" class="leverage-tag">占比超 100%</span>
       <SegmentedControl
         v-model="viewMode"
         :items="viewModes"
@@ -51,6 +52,7 @@ import {
   baseTooltip,
   flatBarRadius,
   getChartPalette,
+  historyZoom,
   useEChart
 } from '../../../../shared/chartTheme'
 
@@ -91,6 +93,10 @@ export default {
       let hasLeverage = false
 
       for (let i = 0; i < cats.length; i++) {
+        if (pctSeries.some(s => s.data[i] == null)) {
+          otherData.push(null)
+          continue
+        }
         let sum = 0
         for (const s of pctSeries) sum += parseFloat(s.data[i]) || 0
         if (sum > 100.01) {
@@ -145,13 +151,13 @@ export default {
           type: 'bar',
           stack: 'total',
           barMaxWidth: 32,
-          barWidth: '48%',
+          barWidth: categories.value.length > 16 ? '75%' : '48%',
           data: serie.data,
           itemStyle: {
             color,
             borderRadius: flatBarRadius(isTop),
             borderColor: p.surface,
-            borderWidth: 1
+            borderWidth: categories.value.length > 16 ? 0 : 1
           }
         }
       })
@@ -170,7 +176,8 @@ export default {
       }] : []
 
       return {
-        grid: { left: 6, right: 6, top: 20, bottom: 28, containLabel: true },
+        dataZoom: historyZoom(categories.value.length, dark),
+        grid: { left: 6, right: 6, top: 20, bottom: categories.value.length > 8 ? 50 : 28, containLabel: true },
         tooltip: baseTooltip(dark, {
           axisPointer: { type: 'shadow', shadowStyle: { color: p.pointerShadow } },
           formatter: (params) => {
@@ -179,7 +186,7 @@ export default {
               const unit = item.seriesName === '净资产' ? '亿' : '%'
               html += `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
                 <span>${item.marker} ${item.seriesName}</span>
-                <strong>${item.value}${unit}</strong>
+                <strong>${item.value == null ? '—' : item.value + unit}</strong>
               </div>`
             })
             return html

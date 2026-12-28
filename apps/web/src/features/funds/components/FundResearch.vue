@@ -1,25 +1,20 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
-import { fundAPI } from '../api'
 import SegmentedControl from '../../../shared/components/SegmentedControl.vue'
 
 const props = defineProps({ detail: { type: Object, required: true } })
 const info = computed(() => props.detail.basic_info || {})
 
 const tabItems = [
-  { value: '0', label: '档案与费率' },
-  { value: '1', label: '同类表现' },
-  { value: '2', label: '披露持仓' },
-  { value: '3', label: '分红与公告' },
-  { value: '5', label: '法定披露' },
-  { value: '4', label: '基金排行' }
+  { value: 'basic_info', label: '档案与费率' },
+  { value: 'announcements', label: '分红与公告' },
+  { value: 'regulatory', label: '法定披露' }
 ]
-const tabKey = ref('0')
-const tab = computed(() => Number(tabKey.value))
+const tabKey = ref('basic_info')
 
 const filings = computed(() => props.detail.regulatory)
 const documentKind = ref('')
-const docKinds = computed(() => [...new Set(filings.value?.documents.map(r => r.kind))])
+const docKinds = computed(() => [...new Set(filings.value?.documents?.map(r => r.kind))])
 const documents = computed(() =>
   (filings.value?.documents || []).filter(r => !documentKind.value || r.kind === documentKind.value)
 )
@@ -49,7 +44,7 @@ const basicFields = computed(() => [
 
 // 投资目标 / 策略 / 范围 二级 Tab（默认展开第一项，避免空标题留白）
 const investmentEntries = computed(() =>
-  Object.entries(props.detail.investment || {}).filter(([, text]) => text)
+  Object.entries(props.detail.investment || {}).filter(([, text]) => typeof text === 'string' && text.trim())
 )
 const activeInvestment = ref('')
 watch(
@@ -63,105 +58,12 @@ watch(
   },
   { immediate: true }
 )
-const activeInvestmentText = computed(() => {
-  const hit = investmentEntries.value.find(([label]) => label === activeInvestment.value)
-  return hit ? hit[1] : ''
+const paragraphs = computed(() => {
+  const text = investmentEntries.value.find(([label]) => label === activeInvestment.value)?.[1] || ''
+  return text.split(/\r?\n|\r|(?<=[；。])(?=（\d+）|\d+、)/u)
+    .map(line => line.trim()).filter(Boolean)
 })
-
-const periods = {
-  '1_week_return': '近一周',
-  '1_month_return': '近一月',
-  '3_month_return': '近三月',
-  '6_month_return': '近半年',
-  '1_year_return': '近一年',
-  '2_year_return': '近两年',
-  '3_year_return': '近三年',
-  '5_year_return': '近五年',
-  ytd_return: '今年以来',
-  since_inception_return: '成立以来'
-}
-const group = ref('trailing')
-const returns = computed(() => {
-  const rows = props.detail.peer_performance?.[group.value] || {}
-  const keys = group.value === 'trailing' ? Object.keys(periods) : Object.keys(rows).sort().reverse()
-  return keys.filter((k) => rows[k]).map((k) => ({ period: periods[k] || k, ...rows[k] }))
-})
-
-const report = ref(props.detail.portfolio)
-const dates = computed(
-  () => props.detail.portfolio?.available_dates || [props.detail.portfolio?.report_date].filter(Boolean)
-)
-const waiting = ref(false)
-const customDate = ref('')
-const positions = computed(() =>
-  Object.entries({
-    stock_codes: '股票',
-    bond_codes: '债券',
-    fund_codes: '基金',
-    industry_weights: '行业'
-  }).flatMap(([key, kind]) => (report.value?.[key] || []).map((row) => ({ ...row, kind })))
-)
-
-async function loadReport(date) {
-  if (!date || waiting.value) return
-  waiting.value = true
-  try {
-    report.value =
-      date === props.detail.portfolio?.report_date
-        ? props.detail.portfolio
-        : (await fundAPI.getHoldings(info.value.fund_code, date)).data
-  } catch {
-    report.value = null
-  } finally {
-    waiting.value = false
-  }
-}
-
-const category = ref('gp')
-const period = ref('1y')
-const sortFields = { '1m': '近一月', '3m': '近三月', '6m': '近半年', '1y': '近一年', '3y': '近三年' }
-const board = ref(null)
-const busy = ref(false)
-const error = ref(false)
-
-async function loadPage(page = 1, reset = false) {
-  if (busy.value) return
-  busy.value = true
-  error.value = false
-  if (reset) board.value = null
-  try {
-    board.value = (
-      await fundAPI.getRankings({
-        category: category.value,
-        period: period.value,
-        page,
-        page_size: 20,
-        source: board.value?.source || 'auto'
-      })
-    ).data
-  } catch {
-    error.value = true
-  } finally {
-    busy.value = false
-  }
-}
-
-watch(tabKey, (val) => {
-  if (val === '4' && !board.value) loadPage()
-})
-
-const returnClass = (val) => {
-  const n = Number(val)
-  if (!Number.isFinite(n) || n === 0) return ''
-  return n > 0 ? 'ui-text-up' : 'ui-text-down'
-}
-
-const source = computed(() => {
-  const s = props.detail._data_source?.sections || {}
-  return providers[
-    [s.basic_info, s.peer_performance, report.value?.source, s.announcements, board.value?.source, s.regulatory][tab.value]
-  ]
-})
+const source = computed(() => providers[props.detail._data_source?.sections?.[tabKey.value]])
 </script>
 
 <template>
@@ -174,7 +76,7 @@ const source = computed(() => {
         size="sm"
       />
       <span v-if="source" class="source-meta">
-        {{ tab === 3 ? '公告' : tab === 0 ? '档案' : '来源' }} · {{ source }}
+        来源 · {{ source }}
       </span>
     </header>
 
@@ -184,7 +86,7 @@ const source = computed(() => {
       </div>
 
       <!-- Tab 0: 档案与费率（60% 基础信息 + 40% 浅灰费率面板 + 投资策略二级 Tab） -->
-      <template v-if="tab === 0">
+      <template v-if="tabKey === 'basic_info'">
         <div class="archive-grid">
           <div class="archive-left">
             <h4 class="archive-fullname">{{ info.full_name || info.fund_name || '--' }}</h4>
@@ -226,99 +128,13 @@ const source = computed(() => {
               {{ label }}
             </button>
           </div>
-          <p class="inv-text">{{ activeInvestmentText }}</p>
+          <div :key="activeInvestment" class="inv-text">
+            <p v-for="(line, index) in paragraphs" :key="index">{{ line }}</p>
+          </div>
         </div>
       </template>
 
-      <!-- Tab 1: 同类表现 -->
-      <template v-else-if="tab === 1">
-        <div class="toolbar-row">
-          <select v-model="group" class="ff-select" aria-label="业绩区间">
-            <option value="trailing">阶段收益</option>
-            <option value="year">年度收益</option>
-            <option value="quarter">季度收益</option>
-          </select>
-        </div>
-        <div v-if="returns.length" class="table-scroll">
-          <table class="ui-data-table">
-            <thead>
-              <tr>
-                <th>区间 / 截止日</th>
-                <th class="text-right">本基金</th>
-                <th class="text-right">同类平均</th>
-                <th class="text-right">同类排名</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="r in returns" :key="r.period">
-                <td>{{ r.period }}</td>
-                <td class="text-right" :class="returnClass(r.return_pct)">{{ pct(r.return_pct) }}</td>
-                <td class="text-right">{{ pct(r.peer_avg_pct) }}</td>
-                <td class="text-right">{{ r.rank ? `${r.rank} / ${r.total}` : '—' }}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <p v-else class="empty-tip">暂无同类数据</p>
-      </template>
-
-      <!-- Tab 2: 披露持仓 -->
-      <template v-else-if="tab === 2">
-        <div class="toolbar-row">
-          <select
-            v-if="dates.length > 1"
-            class="ff-select"
-            aria-label="报告期"
-            :disabled="waiting"
-            @change="loadReport($event.target.value)"
-          >
-            <option v-for="date in dates" :key="date" :value="date">{{ date }}</option>
-          </select>
-          <template v-if="dates.length <= 1">
-            <input v-model="customDate" class="ff-select" aria-label="指定持仓报告期" type="date" :disabled="waiting" />
-            <button type="button" class="ui-btn" :disabled="waiting || !customDate" @click="loadReport(customDate)">
-              查询历史
-            </button>
-          </template>
-          <span v-if="waiting" class="meta-tip">正在加载披露数据…</span>
-          <span v-else-if="report?.report_date" class="meta-tip tabular-nums">
-            报告期 {{ report.report_date }}
-            <template v-if="report.cached"> · 本地披露存档</template>
-            <template v-if="report.allocation?.net_assets_100m_cny != null">
-              · 净资产 {{ report.allocation.net_assets_100m_cny }} 亿元
-            </template>
-            <template v-if="report.top10_stock_pct != null"> · 前十大股票合计 {{ pct(report.top10_stock_pct) }}</template>
-          </span>
-        </div>
-        <div v-if="!waiting && positions.length" class="table-scroll">
-          <table class="ui-data-table">
-            <thead>
-              <tr>
-                <th>类别</th>
-                <th>代码</th>
-                <th>名称</th>
-                <th class="text-right">占净值</th>
-                <th class="text-right">占比变动（百分点）</th>
-                <th class="text-right">市值（万元）</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="(r, i) in positions" :key="i">
-                <td><span class="ui-tag">{{ r.kind }}</span></td>
-                <td>{{ r.code || '—' }}</td>
-                <td>{{ r.name }}</td>
-                <td class="text-right">{{ pct(r.ratio) }}</td>
-                <td class="text-right">{{ r.change_pct_points ?? '—' }}</td>
-                <td class="text-right">{{ r.market_value_10k_cny ?? '—' }}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <p v-else-if="!waiting" class="empty-tip">该期暂无可用持仓</p>
-      </template>
-
-      <!-- Tab 3: 分红与公告 -->
-      <template v-else-if="tab === 3">
+      <template v-else-if="tabKey === 'announcements'">
         <div class="notice-block">
           <h4 class="archive-fullname">{{ info.dividend_summary || '分红与拆分' }}</h4>
           <div v-if="detail.dividends?.length || detail.splits?.length" class="event-list">
@@ -350,42 +166,9 @@ const source = computed(() => {
         </div>
       </template>
 
-      <template v-else-if="tab === 5">
-        <template v-if="filings">
+      <template v-else-if="tabKey === 'regulatory'">
+        <template v-if="filings?.documents?.length">
           <div class="toolbar-row">
-            <a class="fund-link" :href="filings.url" target="_blank" rel="noopener noreferrer">
-              {{ filings.basic_info.fund_name }} · 查看披露页 ↗
-            </a>
-            <span class="meta-tip">主代码 {{ filings.primary_code }} · {{ filings.operation }} · 合同生效 {{ filings.contract_date || '—' }}</span>
-          </div>
-          <div v-if="filings.recent.length" class="table-scroll">
-            <table class="ui-data-table">
-              <thead>
-                <tr>
-                  <th>估值日</th>
-                  <template v-if="filings.basic_info.is_hb">
-                    <th>万份收益（元）</th><th>七日年化</th>
-                  </template>
-                  <template v-else>
-                    <th>披露单位净值</th><th>披露累计净值</th><th>历史序列净值</th><th>历史值 − 披露值</th>
-                  </template>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="r in filings.recent" :key="r.date">
-                  <td>{{ r.date }}</td>
-                  <template v-if="filings.basic_info.is_hb">
-                    <td>{{ r.income_per_10k ?? '—' }}</td><td>{{ pct(r.annualized_7d_pct) }}</td>
-                  </template>
-                  <template v-else>
-                    <td>{{ r.net_worth }}</td><td>{{ r.cumulative_nav ?? '—' }}</td>
-                    <td>{{ r.history_net_worth ?? '—' }}</td><td>{{ r.difference ?? '—' }}</td>
-                  </template>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-          <div class="toolbar-row filing-filter">
             <select v-model="documentKind" class="ff-select" aria-label="披露文件类型">
               <option value="">全部文件</option>
               <option v-for="kind in docKinds" :key="kind" :value="kind">{{ kind }}</option>
@@ -401,76 +184,9 @@ const source = computed(() => {
             </a>
           </div>
         </template>
-        <p v-else class="empty-tip">暂无可核验的法定披露数据</p>
+        <p v-else class="empty-tip">暂无法定披露公告</p>
       </template>
 
-      <!-- Tab 4: 基金排行 -->
-      <template v-else>
-        <div class="toolbar-row">
-          <select v-model="category" class="ff-select" :disabled="busy" aria-label="排行类别" @change="loadPage(1, true)">
-            <option
-              v-for="(label, key) in {
-                gp: '股票型',
-                hh: '混合型',
-                zq: '债券型',
-                zs: '指数型',
-                qdii: 'QDII',
-                fof: 'FOF'
-              }"
-              :key="key"
-              :value="key"
-            >
-              {{ label }}
-            </option>
-          </select>
-          <select v-model="period" class="ff-select" :disabled="busy" aria-label="排行周期" @change="loadPage(1, true)">
-            <option v-for="(label, key) in sortFields" :key="key" :value="key">{{ label }}</option>
-          </select>
-          <div v-if="board" class="pager-inline">
-            <button type="button" class="ui-btn" :disabled="busy || board.page === 1" @click="loadPage(board.page - 1)">
-              上一页
-            </button>
-            <span class="meta-tip tabular-nums">第 {{ board.page }} 页 · 共 {{ board.total_count }} 只</span>
-            <button
-              type="button"
-              class="ui-btn"
-              :disabled="busy || board.page * board.page_size >= board.total_count"
-              @click="loadPage(board.page + 1)"
-            >
-              下一页
-            </button>
-          </div>
-          <span v-if="busy" class="meta-tip">加载中…</span>
-          <span v-if="error" class="meta-tip ui-text-up">该页暂不可用</span>
-        </div>
-        <div v-if="board" class="table-scroll">
-          <table class="ui-data-table">
-            <thead>
-              <tr>
-                <th>排名</th>
-                <th>基金</th>
-                <th>净值日</th>
-                <th class="text-right">单位净值</th>
-                <th class="text-right">{{ sortFields[period] }}收益</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="r in board.data" :key="r.code">
-                <td>{{ r.rank }}</td>
-                <td>
-                  <router-link :to="'/fund/' + r.code" class="fund-link">
-                    <span class="fund-link-code">{{ r.code }}</span>
-                    <span>{{ r.name }}</span>
-                  </router-link>
-                </td>
-                <td>{{ r.navDate }}</td>
-                <td class="text-right">{{ r.nav ?? '—' }}</td>
-                <td class="text-right" :class="returnClass(r['return' + period])">{{ pct(r['return' + period]) }}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </template>
     </div>
   </section>
 </template>
@@ -614,6 +330,7 @@ const source = computed(() => {
 .inv-tabs {
   display: flex;
   gap: 4px;
+  flex-wrap: wrap;
   margin-bottom: 10px;
   border-bottom: 1px solid var(--border-subtle);
 }
@@ -651,13 +368,19 @@ const source = computed(() => {
 }
 
 .inv-text {
-  font-size: 13px;
-  line-height: 1.7;
-  color: var(--text-secondary);
-  white-space: pre-line;
-  max-height: 132px;
+  max-height: 300px;
   overflow-y: auto;
+  padding: 4px 12px 8px;
+  color: var(--text-primary);
+  font-size: 14px;
+  line-height: 1.9;
+  overflow-wrap: anywhere;
 }
+.inv-text p {
+  margin: 0;
+  text-indent: 2em;
+}
+.inv-text p + p { margin-top: 0.65em; }
 
 /* 工具栏与表格 */
 .toolbar-row {
@@ -666,13 +389,6 @@ const source = computed(() => {
   gap: 8px;
   flex-wrap: wrap;
   margin-bottom: 12px;
-}
-
-.pager-inline {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin-left: auto;
 }
 
 .ff-select {
@@ -696,13 +412,6 @@ const source = computed(() => {
   color: var(--text-tertiary);
 }
 
-.table-scroll {
-  max-height: 300px;
-  overflow: auto;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-}
-
 .empty-tip {
   padding: 28px 0;
   text-align: center;
@@ -710,7 +419,6 @@ const source = computed(() => {
   font-size: 13px;
 }
 
-.filing-filter { margin-top: 16px; }
 .filing-list { max-height: 280px; overflow: auto; }
 .filing-list .ui-tag { flex-shrink: 0; }
 .event-list,
@@ -747,24 +455,17 @@ const source = computed(() => {
   white-space: nowrap;
 }
 
-.fund-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--text-primary);
-  text-decoration: none;
-}
-
-.fund-link:hover {
-  color: var(--accent);
-}
-
-.fund-link-code {
-  color: var(--accent);
-  font-weight: 600;
-}
-
 @media (max-width: 900px) {
+  .filing-list .announcement-item {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    justify-items: start;
+  }
+  .filing-list .ann-title {
+    grid-column: 1 / -1;
+    white-space: normal;
+  }
+  .inv-text { padding-inline: 0; }
   .archive-grid {
     grid-template-columns: 1fr;
   }

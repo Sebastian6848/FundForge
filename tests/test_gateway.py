@@ -237,20 +237,31 @@ def test_hk_tencent_shares_and_time(monkeypatch):
     assert result["volume"] == 300 and result["amount"] == 6000 and result["currency"] == "HKD"
 
 
-def test_research_read_does_not_fetch(monkeypatch, tmp_path):
-    from sqlalchemy import create_engine
-    from sqlalchemy.orm import sessionmaker
+def test_research_fetches_every_time_without_database_or_stale_fallback(monkeypatch):
+    rankings = Mock(return_value={"data": [], "source": None})
+    quotes = Mock(side_effect=[
+        [{"fund_code": "510300", "latest_price": 2, "change_percent": 0, "amount": 0}],
+        ConnectionError(),
+    ])
+    monkeypatch.setattr(gateway, "rankings", rankings)
+    monkeypatch.setattr(gateway, "etf_quotes", quotes)
+    sdk = FundForge(lambda: pytest.fail("database opened"))
+    first = sdk.research_dashboard()
+    assert first["etf_tracking"]["summary"]["flat"] == 1
+    assert first["etf_tracking"]["summary"]["total_amount"] == 0
+    assert sdk.research_dashboard()["etf_tracking"]["items"] == []
+    assert quotes.call_count == 2 and rankings.call_count == 14
+    assert all(call.kwargs["fresh"] for call in rankings.call_args_list)
 
-    from fundforge.infrastructure.cache import fund_list
-    from fundforge.infrastructure.database.models import Base
 
-    engine = create_engine("sqlite://")
-    Base.metadata.create_all(engine)
-    monkeypatch.setattr(fund_list, "_fund_list_cache", None)
-    monkeypatch.setattr(
-        fund_list.FundListCache, "_auto_refresh_if_stale", lambda *_: pytest.fail("cache refresh")
-    )
-    monkeypatch.setattr(requests, "get", lambda *a, **k: pytest.fail("network"))
-    monkeypatch.setattr(gateway, "etf_quotes", lambda *_: pytest.fail("quotes"))
-    assert FundForge(sessionmaker(bind=engine)).research_dashboard()["etf_tracking"]["summary"]["stale"]
-    engine.dispose()
+def test_research_http_bypasses_response_cache(monkeypatch):
+    from fundforge.data.cache import http
+
+    request = Mock(side_effect=[Mock(content=body) for body in [b"old", b"first", b"second"]])
+    monkeypatch.setattr(requests, "get", request)
+    monkeypatch.setattr(http, "_cache", http.OrderedDict())
+    url = "https://research.invalid/test"
+    assert http.get(url) == "old"
+    assert http.get(url, ttl=0) == "first"
+    assert http.get(url, ttl=0) == "second"
+    assert http.get(url) == "old"

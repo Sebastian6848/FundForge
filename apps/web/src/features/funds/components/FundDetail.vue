@@ -8,8 +8,8 @@
     />
 
     <div v-if="fundDetail" class="bento-grid">
-      <!-- Row 1: 主走势图 (8) + 前十大持仓 (4) -->
-      <div class="span-8 bento-row-1">
+      <!-- Row 1: 主走势图与重仓持股 -->
+      <div class="span-7 bento-row-1">
         <section v-if="fundDetail.money_market" class="income-card ui-card">
           <header class="income-header">
             <h3>货币基金收益</h3>
@@ -43,7 +43,7 @@
         />
       </div>
 
-      <div class="span-4 bento-row-1">
+      <div class="span-5 bento-row-1">
         <FundPortfolio
           :portfolio="fundDetail.portfolio"
           :expandable="true"
@@ -61,7 +61,6 @@
       <div class="span-6 bento-row-2">
         <FundRankingTrend
           :rateInSimilarType="fundDetail.ranking_trend"
-          :rateInSimilarPercent="fundDetail.ranking_percentage"
           :expandable="true"
           @expand="openModal('ranking')"
         />
@@ -116,7 +115,8 @@
       <!-- Row 6: 同类绩优基金 (12) -->
       <div class="span-12">
         <FundSameType
-          :sameTypeFunds="fundDetail.same_type_funds"
+          :info="fundDetail.basic_info"
+          v-model:period="peerPeriod"
           :expandable="true"
           @fund-select="handleSameTypeFundSelect"
           @expand="openModal('sametype')"
@@ -136,7 +136,6 @@
           <FundRankingTrend
             v-if="modalType === 'ranking'"
             :rateInSimilarType="fundDetail.ranking_trend"
-            :rateInSimilarPercent="fundDetail.ranking_percentage"
             :isExpanded="true"
           />
           <FundAssetAllocation
@@ -177,7 +176,8 @@
           />
           <FundSameType
             v-if="modalType === 'sametype'"
-            :sameTypeFunds="fundDetail.same_type_funds"
+            :info="fundDetail.basic_info"
+            v-model:period="peerPeriod"
             :isExpanded="true"
             @fund-select="handleSameTypeFundSelect"
           />
@@ -265,6 +265,7 @@ export default {
     }
   },
   setup(props, { emit }) {
+    const peerPeriod = ref('1m')
     const currentFundCode = ref(props.fundCode)
     const fundDetail = ref(null)
     const income = computed(() => {
@@ -437,6 +438,7 @@ export default {
     }, { immediate: true })
 
     return {
+      peerPeriod,
       currentFundCode,
       fundDetail,
       income,
@@ -639,7 +641,7 @@ export default {
   .span-4,
   .span-5,
   .span-7 { grid-column: span 6; }
-  .span-8 { grid-column: span 12; }
+  .bento-row-1 { grid-column: span 12; }
   .bento-row-1,
   .bento-row-2,
   .bento-row-3,

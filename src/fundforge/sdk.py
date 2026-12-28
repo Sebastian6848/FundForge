@@ -11,7 +11,6 @@ from fundforge.data.gateway import gateway
 from fundforge.data.cache.snapshots import read_snapshot
 from fundforge.funds.codes import _normalize_fund_code
 from fundforge.infrastructure.database.session import SessionLocal, init_db
-from fundforge.screening.engine import screen
 
 
 class FundForge:
@@ -53,38 +52,21 @@ class FundForge:
         with self.sessions() as db:
             return self.data.fund_detail(fund_code, source, db=db)
 
-    def research_dashboard(self, limit: int = 5, etf_limit: int = 80) -> dict:
+    @staticmethod
+    def ranking_overlap(category: str = "gp", period: str = "1m") -> dict:
+        from fundforge.application.research import ranking_overlap
+
+        return ranking_overlap(category, period)
+
+    @staticmethod
+    def research_dashboard(limit: int = 5, etf_limit: int = 80) -> dict:
         from fundforge.application.research import get_research_dashboard
 
-        with self.sessions() as db:
-            return get_research_dashboard(db, limit, etf_limit)
+        return get_research_dashboard(limit, etf_limit)
 
     def snapshot(self, fund_code: str, snapshot_id: str) -> dict:
         with self.sessions() as db:
             return read_snapshot(db, _normalize_fund_code(fund_code), snapshot_id)
-
-    def screen(
-        self,
-        *,
-        filters: dict | None = None,
-        strategy: str | None = None,
-        page: int = 1,
-        page_size: int = 20,
-        sort_by: str = 'sharpe_ratio_1y',
-        sort_order: str = 'desc',
-    ) -> dict:
-        with self.sessions() as db:
-            return screen(
-                db,
-                {
-                    'filters': filters or {},
-                    'strategy': strategy,
-                    'page': page,
-                    'page_size': page_size,
-                    'sort_by': sort_by,
-                    'sort_order': sort_order,
-                },
-            )
 
     def compare(self, fund_codes: Iterable[str], *, refresh: bool = False) -> dict:
         if isinstance(fund_codes, str):

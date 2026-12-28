@@ -1,5 +1,5 @@
 from fundforge.data.gateway import gateway
-from fundforge.market.dashboard import _to_float
+from fundforge.data.cleaning.series import number as _to_float
 
 
 def _build_research_sector_summary(limit=50):

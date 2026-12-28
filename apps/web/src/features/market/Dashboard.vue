@@ -6,7 +6,10 @@
     @remove-fund="handleRemoveFromCompare"
     @clear-funds="handleClearCompare"
   />
-  <!-- 市场大盘主页（舒展主区 + 右侧 Glisse 分段胶囊栏） -->
+  <section v-else-if="compareMode" class="ui-card compare-prompt">
+    <p>已选 {{ compareFunds.length }} 只基金，至少选择 2 只基金进行对比。</p>
+    <button class="ui-btn ui-btn-primary" @click="store.watchlistDrawerOpen = true">从自选中添加</button>
+  </section>
   <div v-else class="market-board" :class="{ international }">
     <MarketClock v-model="international" />
     <div class="market-home-layout">
@@ -15,20 +18,7 @@
       </div>
 
       <aside class="market-home-rail">
-        <SegmentedControl v-model="railTab" :items="railTabs" aria-label="侧栏切换" size="md" block />
-
-        <div class="rail-panel-body">
-          <GlobalNews v-show="railTab === 'global'" />
-          <FundWatchlist
-            v-show="railTab === 'watchlist'"
-            @view-fund="handleDashboardFundView"
-            @add-to-compare="handleAddToCompare"
-            :compareMode="compareMode"
-            :compareFunds="compareFunds"
-            :showCompareToggle="true"
-            @toggle-compare="toggleCompareMode"
-          />
-        </div>
+        <GlobalNews />
       </aside>
     </div>
   </div>
@@ -39,32 +29,27 @@ import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { storeToRefs } from 'pinia'
 import { useWorkspace } from '../../app/workspace'
-import SegmentedControl from '../../shared/components/SegmentedControl.vue'
 import FundComparison from '../comparison/components/FundComparison.vue'
 import GlobalNews from './components/overview/GlobalNews.vue'
 import MarketClock from './components/overview/MarketClock.vue'
 import MarketOverview from './components/MarketOverview.vue'
-import FundWatchlist from '../watchlist/components/FundWatchlist.vue'
 
 const store = useWorkspace()
 const { compareFunds } = storeToRefs(store)
-const { handleRemoveFromCompare, handleClearCompare, handleAddToCompare, toggleCompareMode } = store
-const handleDashboardFundView = store.openFund
+const { handleRemoveFromCompare, handleClearCompare } = store
 const route = useRoute()
 const compareMode = computed(() => route.name === 'compare')
 const international = ref(localStorage.getItem('market-green-up') === 'true')
 watch(international, (enabled) => localStorage.setItem('market-green-up', String(enabled)))
-const railTab = ref(compareMode.value ? 'watchlist' : 'global')
-watch(compareMode, (enabled) => {
-  if (enabled) railTab.value = 'watchlist'
-})
-const railTabs = [
-  { value: 'global', label: '全球新闻' },
-  { value: 'watchlist', label: '自选' }
-]
 </script>
 
 <style scoped>
+.compare-prompt {
+  padding: 40px 16px;
+  text-align: center;
+  color: var(--text-secondary);
+}
+.compare-prompt p { margin: 0 0 16px; }
 .market-board {
   font-variant-numeric: tabular-nums;
   --up-color: var(--up);

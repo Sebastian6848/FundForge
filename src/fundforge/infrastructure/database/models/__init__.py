@@ -1,4 +1,4 @@
-from .analytics import FundRiskMetrics, FundScreeningRank
+from .analytics import FundRiskMetrics
 from .base import Base
 from .funds import (
     FundBasicInfo,
@@ -10,10 +10,7 @@ from .funds import (
     FundPortfolio,
     FundTrend,
 )
-from .jobs import DataFetchTask
 from .market import (
-    FundEtfTracking,
-    FundIndustryPerformance,
     FundIndustryTag,
     StockIndustry,
 )
@@ -27,12 +24,8 @@ __all__ = [
     'FundPortfolio',
     'StockIndustry',
     'FundIndustryTag',
-    'FundIndustryPerformance',
-    'FundEtfTracking',
     'FundExtraData',
     'FundRiskMetrics',
-    'FundScreeningRank',
-    'DataFetchTask',
     'FundNavHistory',
     'FundWatchlistGroup',
     'FundWatchlist',

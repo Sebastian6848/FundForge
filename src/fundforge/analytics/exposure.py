@@ -526,23 +526,3 @@ def _build_portfolio_industry_tag(portfolio: dict):
         'valid_count': valid_count,
         'has_weight': total_ratio_count > 0,
     }
-
-
-def _build_industry_tag_from_cached_holdings(raw_holdings, industry_lookup, fund_name=None, fund_type=None):
-    holdings = _portfolio_holding_items(raw_holdings)
-    enhanced = []
-    for item in holdings:
-        info = industry_lookup.get(item.get('code'), {})
-        enhanced.append(
-            {
-                **item,
-                'industry': info.get('industry'),
-            }
-        )
-    return _build_portfolio_industry_tag(
-        {
-            'stock_codes_new': enhanced,
-            'fund_name': fund_name,
-            'fund_type': fund_type,
-        }
-    )

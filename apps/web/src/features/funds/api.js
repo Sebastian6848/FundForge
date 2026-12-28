@@ -1,17 +1,13 @@
 import api from '../../shared/api/client'
 
 export const fundAPI = {
-  getHoldings(code, reportDate) {
-    return api.get(`/fund/${code}/holdings`, { params: { report_date: reportDate } })
-  },
-
   getRankings(params, signal) {
     return api.get("/fund/rankings", { params, signal })
   },
 
   // 搜索基金
-  searchFunds(keyword) {
-    return api.get(`/fund/search?q=${encodeURIComponent(keyword)}`)
+  searchFunds(keyword, signal) {
+    return api.get(`/fund/search?q=${encodeURIComponent(keyword)}`, { signal })
   },
 
   // 获取搜索数据库状态

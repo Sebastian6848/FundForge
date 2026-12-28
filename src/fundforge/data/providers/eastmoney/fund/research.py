@@ -200,3 +200,78 @@ def historical_holdings(code, stamp):
                     )
                 )
     return portfolio(positions["jjcc"], positions["zqcc"], [], stamp, "eastmoney")
+
+
+def _history_rows(code, kind, headers):
+    if kind == "zcpz":
+        soup = _page(code, kind)
+    else:
+        mode = "&mode=0" if kind == "gmbd" else ""
+        body = get(
+            f"https://fundf10.eastmoney.com/FundArchivesDatas.aspx?type={kind}{mode}&code={code}",
+            referer=f"https://fundf10.eastmoney.com/{kind}_{code}.html",
+            ttl=3600,
+        )
+        soup = BeautifulSoup(body, "html.parser")
+    for table in soup.select("table.comm"):
+        if [th.get_text(strip=True) for th in table.select("th")] != headers:
+            continue
+        records = {}
+        for tr in table.select("tr"):
+            cells = [td.get_text(strip=True).replace(",", "") for td in tr.select("td")]
+            if len(cells) != len(headers):
+                continue
+            try:
+                stamp = day(cells[0])
+            except ValueError:
+                continue
+            values = [percent(cell) for cell in cells[1:]]
+            if any(value is not None for value in values):
+                records[stamp] = values
+        return sorted(records.items())
+    raise ValueError("Unexpected fund history columns")
+
+
+def _chart(rows, names):
+    return {
+        "categories": [stamp for stamp, _ in rows],
+        "series": [
+            {"name": name, "data": [values[i] for _, values in rows]}
+            for i, name in enumerate(names)
+        ],
+    }
+
+
+def scale_history(code):
+    rows = _history_rows(code, "gmbd", [
+        "日期", "期间申购（亿份）", "期间赎回（亿份）", "期末总份额（亿份）",
+        "期末净资产（亿元）", "净资产变动率",
+    ])
+    flows = [(stamp, v) for stamp, v in rows if v[0] is not None or v[1] is not None]
+    assets = [(stamp, v) for stamp, v in rows if v[3] is not None]
+    return {
+        "subscription_redemption": _chart(flows, ["期间申购", "期间赎回", "总份额"]),
+        "scale_fluctuation": {
+            "categories": [stamp for stamp, _ in assets],
+            "series": [
+                {"y": v[3], "mom": f"{v[4]:.2f}%" if v[4] is not None else None}
+                for _, v in assets
+            ],
+        },
+    }
+
+
+def holder_history(code):
+    names = ["机构持有比例", "个人持有比例", "内部持有比例"]
+    rows = _history_rows(code, "cyrjg", ["公告日期", *names, "总份额（亿份）"])
+    return _chart([(d, v) for d, v in rows if any(x is not None for x in v[:3])], names)
+
+
+def allocation_history(code):
+    names = ["股票占净比", "债券占净比", "现金占净比"]
+    rows = _history_rows(code, "zcpz", ["报告期", *names, "净资产（亿元）"])
+    chart = _chart(rows, [*names, "净资产"])
+    for item in chart["series"]:
+        line = item["name"] == "净资产"
+        item.update(type="line" if line else None, yAxis=int(line))
+    return chart

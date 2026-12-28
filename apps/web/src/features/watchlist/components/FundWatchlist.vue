@@ -30,7 +30,7 @@
     <!-- 头部操作栏 -->
     <div class="watchlist-header">
       <h2>
-        我的自选
+        基金列表
         <span class="count-badge tabular-nums" v-if="totalCount">{{ totalCount }}</span>
       </h2>
       <div class="header-actions">

@@ -260,3 +260,14 @@ export function useEChart(elRef, getOption, watchSources = []) {
 
   return { render }
 }
+
+// Keep the full disclosure history visible until the user narrows the range.
+export function historyZoom(count, dark, bottom = 26) {
+  if (count <= 8) return []
+  const p = getChartPalette(dark)
+  return [{
+    type: 'slider', xAxisIndex: 0, bottom, height: 14, left: 18, right: 18,
+    showDetail: false, brushSelect: false, borderColor: p.axisLine,
+    textStyle: { color: p.textSecondary }, handleStyle: { color: p.primary }
+  }]
+}

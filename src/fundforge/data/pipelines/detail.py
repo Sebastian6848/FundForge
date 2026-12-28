@@ -85,7 +85,7 @@ def _store_detail(db, fund_code, fund_data):
         )
         db.add(portfolio_record)
 
-    # 【数据一致性】同时更新风险指标，确保详情/对比/筛选数据统一
+    # 【数据一致性】同时更新风险指标，确保详情和对比数据统一
     net_worth_trend = fund_data.get("net_worth_trend", [])
     if net_worth_trend and len(net_worth_trend) >= 30:
         risk_metrics = calculate_risk_metrics(net_worth_trend)

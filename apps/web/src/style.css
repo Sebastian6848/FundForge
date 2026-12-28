@@ -353,69 +353,6 @@ textarea::placeholder {
   animation: ui-spin 0.8s linear infinite;
 }
 
-/* ==================== vxe-table 极简适配 ==================== */
-.vxe-table--render-default {
-  color: var(--text-primary) !important;
-  font-family: var(--font-num), var(--font-sans) !important;
-  font-variant-numeric: tabular-nums;
-  background-color: transparent !important;
-  --vxe-ui-table-header-background-color: var(--bg-subtle);
-  --vxe-ui-table-row-hover-background-color: var(--bg-subtle);
-  --vxe-ui-table-row-striped-background-color: transparent;
-  --vxe-ui-table-border-color: var(--border-subtle);
-  --vxe-ui-font-color: var(--text-primary);
-  --vxe-ui-layout-background-color: transparent;
-}
-
-.vxe-table--render-default .vxe-table--body-wrapper,
-.vxe-table--render-default .vxe-table--header-wrapper,
-.vxe-table--render-default .vxe-table--footer-wrapper,
-.vxe-table--render-default .vxe-table--fixed-left-wrapper,
-.vxe-table--render-default .vxe-table--fixed-right-wrapper,
-.vxe-table--render-default .vxe-table--main-wrapper {
-  background-color: transparent !important;
-}
-
-.vxe-table--render-default .vxe-table--header-wrapper {
-  background: var(--bg-subtle) !important;
-}
-
-.vxe-table--render-default .vxe-header--column {
-  color: var(--text-secondary) !important;
-  font-weight: 600 !important;
-  font-size: 12px !important;
-  background: transparent !important;
-}
-
-.vxe-table--render-default .vxe-body--row {
-  background: var(--bg-surface) !important;
-  transition: background-color 0.14s ease;
-}
-
-.vxe-table--render-default .vxe-body--row.row--hover,
-.vxe-table--render-default .vxe-body--row:hover {
-  background: var(--bg-subtle) !important;
-}
-
-.vxe-table--render-default .vxe-body--column,
-.vxe-table--render-default .vxe-header--column {
-  border-color: var(--border-subtle) !important;
-}
-
-.vxe-table--render-default .vxe-table--border-line {
-  border: 1px solid var(--border-default) !important;
-  border-radius: var(--radius-md);
-}
-
-.vxe-table--render-default .vxe-table--fixed-left-wrapper .vxe-body--row,
-.vxe-table--render-default .vxe-table--fixed-right-wrapper .vxe-body--row {
-  background: var(--bg-surface) !important;
-}
-
-.vxe-table--render-default .vxe-table--empty-content {
-  color: var(--text-tertiary) !important;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .spinning {
     animation: none !important;

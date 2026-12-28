@@ -15,8 +15,7 @@ from fundforge import FundForge
 from fundforge.core.errors import ServiceError
 from fundforge.data import gateway
 from fundforge.data.pipelines import valuation
-from fundforge.infrastructure.database.models import Base, DataFetchTask, FundTrend
-from fundforge.screening.rules import check_4433_rule
+from fundforge.infrastructure.database.models import Base, FundTrend
 
 FIXTURES = Path(__file__).parent / 'fixtures'
 
@@ -67,12 +66,12 @@ def test_watchlist_group_lifecycle(client):
     assert client.delete(group_url).status_code == 404
 
 
-def test_research_reads_do_not_start_rebuilds(client, sessions, monkeypatch):
-    monkeypatch.setattr('fundforge.application.research._build_research_etf_tracking', lambda db, limit: {})
+def test_research_reads_do_not_open_database(client, monkeypatch):
+    monkeypatch.setattr(FundForge.data, 'rankings', lambda *a, **kw: {'source': None, 'data': []})
+    monkeypatch.setattr(FundForge.data, 'etf_quotes', lambda limit: [])
+    monkeypatch.setattr(dependencies, 'SessionLocal', lambda: pytest.fail('unexpected database read'))
     for name in ('industry-performance', 'dashboard'):
         assert client.get('/api/research/' + name).status_code == 200
-    with sessions() as db:
-        assert db.query(DataFetchTask).count() == 0
 
 
 def sample(code):
@@ -102,9 +101,7 @@ def test_sdk_pipeline_without_web(sessions, monkeypatch):
     ff = FundForge(sessions)
     for code in ('000001', '000002'):
         ff.get_detail(code, source='legacy')
-    selected = ff.screen(filters={'fund_types': ['混合型']})
-    assert selected['total'] == 2
-    compared = ff.compare(row['fund_code'] for row in selected['data'])
+    compared = ff.compare(['000001', '000002'])
     assert set(compared) == {'000001', '000002'}
     points = compared['000001']['net_worth_trend']
     assert ff.risk_metrics(points, as_of=date(2024, 2, 9))['max_drawdown_1y'] == 20
@@ -131,13 +128,6 @@ def test_auto_records_quality_failure(client, monkeypatch):
     detail = client.get('/api/fund/000001?source=auto').json
     assert detail['_snapshot']['provider'] == 'legacy'
     assert 'basic_info.fund_name missing' in detail['_data_source']['quality_issues']
-
-
-def test_4433_legacy_boundaries():
-    assert check_4433_rule(25, None, 25, None, 33.33, 33.33)
-    assert not check_4433_rule(25, 25.01, 25, None, 33.33, 33.33)
-    assert not check_4433_rule(25, 25, 25, None, 33.34, 33.33)
-    assert not check_4433_rule(None, 25, 25, None, 30, 30)
 
 
 def test_backtest_uses_pinned_data(sessions, monkeypatch):
@@ -190,54 +180,8 @@ def test_expired_snapshot_never_refetches(client, sessions, monkeypatch):
     assert error.value.status == 409
 
 
-def test_screening_routes(client):
-    for path in ('status', 'progress', 'strategies', 'stock-industry/status', 'industry-tags'):
-        assert client.get('/api/screening/' + path).status_code == 200
-    assert client.post('/api/screening/available-types', json={}).status_code == 200
-    assert client.get('/api/screening/fund/000001').status_code == 404
-
-
-def test_queue_consumer_and_duplicate_requests(client, sessions):
-    from apps.worker.main import run_once
-
-    path = '/api/screening/'
-    assert client.post(path + 'fill-risk').status_code == 200
-    assert client.post(path + 'update', json={}).status_code == 409
-    assert client.get(path + 'progress').json['status'] == 'queued'
-    assert run_once(sessions)
-    assert client.get(path + 'progress').json['status'] == 'finished'
-    assert not run_once(sessions)
-    assert client.post(path + 'fill-risk').status_code == 200
-    assert client.post(path + 'stop').status_code == 200
-    assert not run_once(sessions)
-
-
-def test_industry_rebuild_is_independent_and_deduplicated(client):
-    assert client.post('/api/screening/fill-risk').status_code == 200
-    url = '/api/research/rebuild-industry-performance'
-    assert client.post(url).json['accepted']
-    assert client.post(url).json['already_running']
-
-
-def test_recovery_and_stop_reject_outdated_writes(sessions):
-    from datetime import datetime
-
-    from fundforge.jobs.state import TaskInterrupted, _set_screening_progress, claim, enqueue, stop_screening
-
-    with sessions() as first, sessions() as second:
-        task, _ = enqueue(first, 'fill_risk')
-        task_id = task.id
-        assert claim(first)
-        assert not claim(second)
-        task.updated_time = datetime.now() - timedelta(hours=2)
-        first.commit()
-        assert claim(second) == (task_id, 'fill_risk', {})
-        with pytest.raises(TaskInterrupted):
-            _set_screening_progress(first, task_id, status='finished')
-        stop_screening(first)
-        with pytest.raises(TaskInterrupted):
-            _set_screening_progress(second, task_id, status='finished')
-        assert second.get(DataFetchTask, task_id).status == 'stopped'
+def test_research_does_not_enqueue_local_industry_snapshots(client):
+    assert client.post('/api/research/rebuild-industry-performance').status_code in (404, 405)
 
 
 def test_nav_normalization():
@@ -289,16 +233,16 @@ def test_sector_rank_before_open_and_weekends(client, monkeypatch, tmp_path, now
     assert result["data"][0]["raw_main_inflow"] == 1.5
 
 
-def test_etf_outage_does_not_retry_on_every_read(sessions, monkeypatch):
-    from fundforge.market import etf
-
-    source = Mock(side_effect=RuntimeError('offline'))
-    monkeypatch.setattr(etf, '_refresh_etf_tracking_from_akshare', source)
-    monkeypatch.setattr(etf, '_retry_after', 0)
-    with sessions() as db:
-        assert etf._refresh_quotes(db)
-        assert etf._refresh_quotes(db)
-        source.assert_called_once()
+def test_research_etf_outage_retries_online_without_snapshot(client, monkeypatch):
+    source = Mock(side_effect=[
+        RuntimeError('offline'),
+        [{'fund_code': '510300', 'latest_price': 4.2, 'amount': 1000}],
+    ])
+    monkeypatch.setattr(FundForge.data, 'etf_quotes', source)
+    path = '/api/research/etf-tracking'
+    assert client.get(path).json['items'] == []
+    assert client.get(path).json['items'][0]['fund_code'] == '510300'
+    assert source.call_count == 2
 
 
 def test_pinned_nav_shared_by_sdk_and_http(client, sessions, monkeypatch):
@@ -319,3 +263,49 @@ def test_pinned_nav_shared_by_sdk_and_http(client, sessions, monkeypatch):
     assert response.json["data"] == result["data"]
     assert len(result["data"]) == 3
     assert client.get("/api/fund/000002/nav-history?snapshot_id=" + snapshot).status_code == 409
+
+
+def test_research_group_summary_uses_full_valid_sample(client, monkeypatch):
+    def rankings(category, period, page_size, fresh):
+        assert fresh and period == '1y' and page_size == 100
+        if category != 'gp':
+            return {'data': [], 'source': None}
+        return {'source': 'ths', 'data': [
+            dict(code=f'{i:06}', name='测试', rank=i, return1m=value, return1y=10-i)
+            for i, value in enumerate([None, 0, -3, 18], 1)
+        ]}
+
+    monkeypatch.setattr(FundForge.data, 'rankings', rankings)
+    board = client.get('/api/research/fund-dashboard?limit=1').json
+    assert len(board['missing']) == 5
+    card, = board['cards']
+    stats = card['summary']
+    assert len(card['items']) == 1 and card['items'][0]['fund_code'] == '000001'
+    assert stats['total'] == 4 and stats['return_1m_count'] == 3
+    assert stats['positive_1m_rate'] == 33.33 and stats['return_1m_median'] == 0
+    assert stats['return_3m_count'] == 0 and stats['return_3m_median'] is None
+
+
+def test_research_overlap_uses_one_provider_and_matches_share_codes(client, monkeypatch):
+    def rankings(category, period, page_size, source, fresh):
+        assert fresh
+        assert category == 'gp' and page_size == 100
+        assert source == ('auto' if period == '1m' else 'ths')
+        codes = ['000001', '000002'] if period == '1m' else ['000003', '000001', '000004']
+        return dict(success=True, source='ths', data=[
+            dict(code=code, name='同名基金', rank=i, return1m=0, return1y=None if code == '000004' else 10)
+            for i, code in enumerate(codes, 1)
+        ])
+
+    monkeypatch.setattr(FundForge.data, 'rankings', rankings)
+    url = '/api/research/ranking-overlap'
+    result = FundForge.ranking_overlap()
+    assert client.get(url).json == result
+    assert [(r['code'], r['short_rank'], r['annual_rank']) for r in result['items']] == [
+        ('000001', 1, 2), ('000002', 2, None), ('000003', None, 1),
+    ]
+    assert client.get(url + '?period=1y').status_code == 400
+    monkeypatch.setattr(FundForge.data, 'rankings', Mock(side_effect=[
+        {'success': True, 'source': 'ths'}, {'success': False},
+    ]))
+    assert client.get(url).status_code == 503

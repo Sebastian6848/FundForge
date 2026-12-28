@@ -1,4 +1,3 @@
-import type { FundRankingPage } from './fundRanking.js';
 import type {
   FundAssetAllocationDto,
   FundDividendListDto,
@@ -16,14 +15,12 @@ import type {
   FundPositionTrendItemDto,
   FundRankHistoryDto,
   FundScaleFluctuationDto,
-  FundScreeningSnapshotDto,
-  FundScreeningSnapshotItemDto,
   FundSearchResultDto,
   FundSubscriptionRedemptionDto,
   FundTotalReturnTrendDto,
 } from '../../../types/fund.js';
 import { AppError } from '../../../core/errors.js';
-import type { FundNavHistoryOptions, FundProvider, FundScreeningSnapshotOptions } from '../../types.js';
+import type { FundNavHistoryOptions, FundProvider } from '../../types.js';
 import {
   fetchText,
   parseJsonpObject,
@@ -31,13 +28,6 @@ import {
   parseJsString,
 } from '../eastmoneyRequest.js';
 import { fetchFundCodeSearchList } from './fundSearch.js';
-import {
-  appendUniqueFundItems,
-  chunkArray,
-  normalizeScreeningTypes,
-  normalizePageSize,
-  fetchFundRankingPage,
-} from './fundRanking.js';
 import {
   safeParseJsJson,
   safeParseJsString,
@@ -190,63 +180,6 @@ export class EastMoneyFundProvider implements FundProvider {
       currentRate,
       minSubscriptionAmount: minSubAmount,
       isHB: isHB,
-    };
-  }
-
-  async screeningSnapshot(options: FundScreeningSnapshotOptions = {}): Promise<FundScreeningSnapshotDto> {
-    const types = normalizeScreeningTypes(options.types);
-    const pageSize = normalizePageSize(options.pageSize);
-    const sort = options.sort || '1nzf';
-    const seen = new Set<string>();
-    const items: FundScreeningSnapshotItemDto[] = [];
-    const failedPages: FundScreeningSnapshotDto['failedPages'] = [];
-
-    for (const type of types) {
-      let firstPage: FundRankingPage | null = null;
-      try {
-        firstPage = await fetchFundRankingPage(type, 1, pageSize, sort);
-        appendUniqueFundItems(firstPage.items, seen, items);
-      } catch (error) {
-        failedPages.push({
-          type,
-          page: 1,
-          error: error instanceof Error ? error.message : String(error),
-        });
-      }
-
-      if (!firstPage) {
-        continue;
-      }
-
-      const totalPages = Math.max(1, Math.ceil(firstPage.total / pageSize));
-      const pages = Array.from({ length: Math.max(0, totalPages - 1) }, (_, idx) => idx + 2);
-      for (const pageBatch of chunkArray(pages, 4)) {
-        const results = await Promise.allSettled(
-          pageBatch.map((page) => fetchFundRankingPage(type, page, pageSize, sort))
-        );
-        results.forEach((result, idx) => {
-          const page = pageBatch[idx];
-          if (result.status === 'fulfilled') {
-            appendUniqueFundItems(result.value.items, seen, items);
-          } else {
-            failedPages.push({
-              type,
-              page,
-              error: result.reason instanceof Error ? result.reason.message : String(result.reason),
-            });
-          }
-        });
-      }
-    }
-
-    return {
-      items,
-      failedPages,
-      summary: {
-        total: items.length,
-        types,
-        pageSize,
-      },
     };
   }
 

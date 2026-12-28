@@ -1,15 +1,11 @@
 import api from '../../shared/api/client'
 
 export const researchAPI = {
-  getDashboard(params = {}) {
-    return api.get('/research/dashboard', { params })
+  getOverlap(category, period, signal) {
+    return api.get('/research/ranking-overlap', { params: { category, period }, signal, timeout: 45000 })
   },
 
-  getIndustryPerformance() {
-    return api.get('/research/industry-performance')
-  },
-
-  rebuildIndustryPerformance() {
-    return api.post('/research/rebuild-industry-performance')
+  getBoard(section, signal) {
+    return api.get('/research/' + section, { params: { limit: section === 'etf-tracking' ? 80 : 20 }, signal, timeout: 45000 })
   }
 }

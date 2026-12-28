@@ -16,7 +16,7 @@ def test_source_capabilities():
     assert sorted(p.name for p in SOURCES.glob("*.py")) == ["__init__.py"]
     for package in SOURCES.glob("*/__init__.py"):
         name = package.parent.name
-        if name != "akshare":  # shared SDK runtime and row helpers
+        if name != "akshare":  # shared SDK runtime
             import_module(f"fundforge.data.providers.{name}.api")
 
 
@@ -76,35 +76,6 @@ def test_bridge_services_use_public_entries():
         imports = re.findall(r"""from ['"]../providers/([^'"]+)['"]""", path.read_text(encoding="utf-8"))
         for target in imports:
             assert target == "types.js" or re.fullmatch(r"[\w-]+/index\.js", target), (path, target)
-
-
-def test_industry_fallback_saves_normalized_rows(monkeypatch):
-    from sqlalchemy import create_engine
-    from sqlalchemy.orm import Session
-
-    from fundforge.data.pipelines import industry
-    from fundforge.infrastructure.database.models import Base, StockIndustry
-
-    def unavailable():
-        raise ConnectionError("offline")
-
-    monkeypatch.setattr(industry.sina, "boards", unavailable)
-    monkeypatch.setattr(industry.eastmoney, "boards", lambda: [{"name": "消费", "code": "BK01"}])
-    monkeypatch.setattr(industry.eastmoney, "members", lambda board: [("600519", "示例"), ("600519", "重复")])
-    monkeypatch.setattr(
-        industry.eastmoney,
-        "hk_page",
-        lambda page, size: ([dict(code="00700", name="港股示例", industry="科技", region="香港")], 1),
-    )
-    engine = create_engine("sqlite://")
-    Base.metadata.create_all(engine)
-    with Session(engine) as db:
-        result = industry.build_stock_industry_dictionary_from_akshare(db)
-        assert result["stocks"] == result["hk"]["fetched"] == 1
-        rows = {r.stock_code: r for r in db.query(StockIndustry)}
-        assert rows["600519"].industry == "消费"
-        assert rows["00700"].region == "香港"
-        assert industry.build_stock_industry_dictionary_from_akshare(db)["skipped"] == 1
 
 
 def test_news_providers_map_distinct_protocols(monkeypatch):

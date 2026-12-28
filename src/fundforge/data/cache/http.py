@@ -20,7 +20,7 @@ def get(url, *, ttl=300, referer=None):
         now = monotonic()
         with _lock:
             expiry, body = _cache.get(url, (0, None))
-            if expiry > now:
+            if ttl > 0 and expiry > now:
                 return body
             failures, retry = _failures.get(host, (0, 0))
             if now < retry:
@@ -45,7 +45,7 @@ def get(url, *, ttl=300, referer=None):
             raise
         with _lock:
             _failures.pop(host, None)
-            if body and len(body) <= 2_000_000:
+            if ttl > 0 and body and len(body) <= 2_000_000:
                 _cache[url] = (monotonic() + ttl, body)
                 _cache.move_to_end(url)
                 if len(_cache) > 96:

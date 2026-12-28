@@ -15,7 +15,12 @@ def test_stdio_round_trip(tmp_path):
     async def check():
         parameters = mcp.StdioServerParameters(
             command=sys.executable,
-            args=["-c", "from fundforge.mcp_server import main; main()"],
+            args=["-c", (
+                "from fundforge.data.gateway import gateway; "
+                "gateway.rankings = lambda *a, **kw: dict(data=[], source=None); "
+                "gateway.etf_quotes = lambda limit: []; "
+                "from fundforge.mcp_server import main; main()"
+            )],
             env={
                 **os.environ,
                 "FUNDFORGE_HOME": str(tmp_path),
@@ -45,7 +50,6 @@ def test_stdio_round_trip(tmp_path):
                 "stock_detail",
                 "quote",
                 "kline",
-                "screen",
                 "compare",
                 "backtest",
                 "research_dashboard",

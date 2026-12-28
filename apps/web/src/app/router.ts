@@ -23,11 +23,6 @@ export const router = createRouter({
       props: route => ({ fundCode: route.params.code, onNavigateToFund: useWorkspace().openFund })
     },
     {
-      path: '/screening', name: 'screening', meta: { title: '基金筛选' },
-      component: () => import('../features/screening/components/FundScreening.vue'),
-      props: () => ({ onViewFund: useWorkspace().openFund, onAddToCompare: useWorkspace().handleAddToCompare })
-    },
-    {
       path: '/portfolio', name: 'portfolio', meta: { title: '估值与持仓' },
       component: () => import('../features/portfolio/components/FundRealtime.vue'),
       props: () => ({ onViewDetail: useWorkspace().openFund })

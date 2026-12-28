@@ -1,7 +1,7 @@
 <template>
   <UiCard
     title="申购赎回情况"
-    meta="单位：亿份"
+    :meta="subscriptionRedemption?.categories?.length ? `亿份 · ${subscriptionRedemption.categories.length} 期` : ''"
     :expandable="expandable"
     :expanded="isExpanded"
     @expand="$emit('expand')"
@@ -33,7 +33,7 @@
               <td>{{ item.date }}</td>
               <td class="text-right ui-text-up">{{ item.buy }}</td>
               <td class="text-right ui-text-down">{{ item.sell }}</td>
-              <td class="text-right" :class="parseFloat(item.netBuy) >= 0 ? 'ui-text-up' : 'ui-text-down'">
+              <td class="text-right" :class="{ 'ui-text-up': item.netBuy > 0, 'ui-text-down': item.netBuy < 0 }">
                 {{ item.netBuy }}
               </td>
               <td class="text-right">{{ item.total }}</td>
@@ -57,6 +57,7 @@ import {
   baseTooltip,
   flatBarRadius,
   getChartPalette,
+  historyZoom,
   useEChart
 } from '../../../../shared/chartTheme'
 
@@ -88,15 +89,16 @@ export default {
       const buyData = series.find(s => s.name === '期间申购')?.data || []
       const sellData = series.find(s => s.name === '期间赎回')?.data || []
       const totalData = series.find(s => s.name === '总份额')?.data || []
+      const format = value => value == null ? '—' : Number(value).toFixed(2)
       return categories.map((date, idx) => {
-        const buy = Number(buyData[idx] ?? 0)
-        const sell = Number(sellData[idx] ?? 0)
+        const buy = buyData[idx]
+        const sell = sellData[idx]
         return {
           date,
-          buy: buy.toFixed(2),
-          sell: sell.toFixed(2),
-          netBuy: (buy - sell).toFixed(2),
-          total: Number(totalData[idx] ?? 0).toFixed(2)
+          buy: format(buy),
+          sell: format(sell),
+          netBuy: buy == null || sell == null ? '—' : (buy - sell).toFixed(2),
+          total: format(totalData[idx])
         }
       }).reverse()
     })
@@ -111,7 +113,8 @@ export default {
       const totalData = series.find(s => s.name === '总份额')?.data || []
 
       return {
-        grid: { left: 8, right: 8, top: 20, bottom: 28, containLabel: true },
+        dataZoom: historyZoom(categories.length, dark),
+        grid: { left: 8, right: 8, top: 20, bottom: categories.length > 8 ? 50 : 28, containLabel: true },
         tooltip: baseTooltip(dark, {
           axisPointer: { type: 'shadow', shadowStyle: { color: p.pointerShadow } }
         }),

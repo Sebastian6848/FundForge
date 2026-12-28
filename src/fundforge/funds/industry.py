@@ -4,7 +4,6 @@ from datetime import datetime
 from sqlalchemy.orm import Session
 
 from fundforge.analytics.exposure import (
-    _build_industry_tag_from_cached_holdings,
     _build_portfolio_industry_tag,
     _is_a_share_stock_code,
     _is_us_stock_code,
@@ -169,7 +168,7 @@ def _enhance_portfolio_industries(db: Session, portfolio: dict, force_refresh=Fa
             enhanced.append(
                 {
                     **item,
-                    'industry': info.get('industry') or item.get('industry'),
+                    'industry': item.get('industry') or info.get('industry'),
                     'ratio': item['ratio'] if item['ratio_available'] else None,
                     'region': info.get('region'),
                     'concepts': info.get('concepts') or [],
@@ -177,7 +176,11 @@ def _enhance_portfolio_industries(db: Session, portfolio: dict, force_refresh=Fa
             )
         portfolio[key] = enhanced
 
-    portfolio['industry_unresolved_codes'] = unresolved
+    identified = {
+        row['code'] for key in target_keys for row in portfolio.get(key) or []
+        if isinstance(row, dict) and row.get('industry')
+    }
+    portfolio['industry_unresolved_codes'] = [code for code in unresolved if code not in identified]
     portfolio['industry_tag'] = _build_portfolio_industry_tag(portfolio)
     return portfolio
 
@@ -205,183 +208,6 @@ def _upsert_fund_industry_tag(db: Session, fund_code: str, tag: dict, detail=Non
     record.unresolved_count = int(unresolved_count or 0)
     record.updated_time = datetime.now()
     return record
-
-
-def _save_portfolio_from_holdings(db: Session, fund_code: str, data: dict):
-    items = data["stock_codes"]
-    if not items:
-        return None
-
-    stock_items = []
-    for item in items:
-        if not isinstance(item, dict):
-            continue
-        code = _normalize_stock_code(item.get('code'))
-        if not code:
-            continue
-        ratio = item.get("ratio")
-        stock_items.append(
-            {
-                'code': code,
-                'name': item.get('name') or code,
-                'market': item.get('market'),
-                'ratio': ratio,
-            }
-        )
-
-    if not stock_items:
-        return None
-
-    fund_code = _normalize_fund_code(fund_code)
-    record = db.query(FundPortfolio).filter(FundPortfolio.fund_code == fund_code).first()
-    if not record:
-        record = FundPortfolio(fund_code=fund_code)
-        db.add(record)
-
-    record.stock_codes_json = _json_dumps(stock_items)
-    record.stock_codes_new_json = _json_dumps(stock_items)
-    record.bond_codes_json = _json_dumps(data['bond_codes'])
-    record.bond_codes_new_json = _json_dumps(data['bond_codes_new'])
-    record.updated_time = datetime.now()
-    return record
-
-
-def _refresh_fund_industry_tag(
-    db: Session,
-    fund_code: str,
-    fetch_holdings_if_missing=False,
-    force_stock_refresh=False,
-    allow_stock_network=False,
-):
-    fund_code = _normalize_fund_code(fund_code)
-    if not fund_code:
-        return None
-
-    portfolio = db.query(FundPortfolio).filter(FundPortfolio.fund_code == fund_code).first()
-    if not portfolio and fetch_holdings_if_missing:
-        try:
-            portfolio = _save_portfolio_from_holdings(db, fund_code, gateway.holdings(fund_code, db=db))
-        except Exception as exc:
-            print(f"fund industry tag: holdings fetch failed for {fund_code}: {exc}")
-
-    basic = db.query(FundBasicInfo).filter(FundBasicInfo.fund_code == fund_code).first()
-    if not portfolio:
-        tag = _build_portfolio_industry_tag(
-            {
-                'fund_name': basic.fund_name if basic else None,
-                'fund_type': basic.fund_type if basic else None,
-            }
-        )
-        return _upsert_fund_industry_tag(
-            db, fund_code, tag, detail={'reason': 'missing_holdings'}, unresolved_count=0
-        )
-
-    raw_holdings = _json_loads(portfolio.stock_codes_new_json, []) or _json_loads(
-        portfolio.stock_codes_json, []
-    )
-    holding_items = _portfolio_holding_items(raw_holdings)
-    industry_map, unresolved = _resolve_stock_industries(
-        db,
-        holding_items,
-        force_refresh=force_stock_refresh,
-        allow_network=allow_stock_network or force_stock_refresh,
-    )
-
-    enhanced = []
-    for item in holding_items:
-        info = industry_map.get(item.get('code'), {})
-        enhanced.append(
-            {
-                **item,
-                'industry': info.get('industry') or item.get('industry'),
-                'region': info.get('region'),
-                'concepts': info.get('concepts') or [],
-            }
-        )
-
-    tag = _build_portfolio_industry_tag(
-        {
-            'stock_codes_new': enhanced,
-            'fund_name': basic.fund_name if basic else None,
-            'fund_type': basic.fund_type if basic else None,
-        }
-    )
-    industry_counts = {}
-    for item in enhanced:
-        industry = item.get('industry')
-        if not industry:
-            continue
-        bucket = industry_counts.setdefault(industry, {'count': 0, 'ratio': 0.0})
-        bucket['count'] += 1
-        bucket['ratio'] += _safe_ratio(item.get('ratio'))
-
-    return _upsert_fund_industry_tag(
-        db,
-        fund_code,
-        tag,
-        detail={'industries': industry_counts},
-        unresolved_count=len(unresolved),
-    )
-
-
-def _screening_industry_context(db: Session, fund_codes):
-    codes = [str(code) for code in fund_codes if code]
-    if not codes:
-        return {}
-
-    persisted = db.query(FundIndustryTag).filter(FundIndustryTag.fund_code.in_(codes)).all()
-    tag_map = {
-        item.fund_code: {
-            'name': item.industry_tag,
-            'ratio': item.industry_ratio,
-            'count': item.industry_count,
-            'basis': item.basis,
-            'source': item.source,
-        }
-        for item in persisted
-    }
-    missing_codes = [code for code in codes if code not in tag_map]
-    if not missing_codes:
-        return tag_map
-
-    portfolios = db.query(FundPortfolio).filter(FundPortfolio.fund_code.in_(missing_codes)).all()
-    portfolio_map = {item.fund_code: item for item in portfolios}
-
-    stock_codes = set()
-    for portfolio in portfolios:
-        raw_holdings = _json_loads(portfolio.stock_codes_new_json, []) or _json_loads(
-            portfolio.stock_codes_json, []
-        )
-        for item in _portfolio_holding_items(raw_holdings):
-            code = item.get('code')
-            if code:
-                stock_codes.add(code)
-
-    industry_lookup = {}
-    if stock_codes:
-        records = db.query(StockIndustry).filter(StockIndustry.stock_code.in_(stock_codes)).all()
-        industry_lookup = {
-            record.stock_code: {
-                'industry': record.industry,
-                'stock_name': record.stock_name,
-            }
-            for record in records
-        }
-
-    for fund_code, portfolio in portfolio_map.items():
-        raw_holdings = _json_loads(portfolio.stock_codes_new_json, []) or _json_loads(
-            portfolio.stock_codes_json, []
-        )
-        basic = db.query(FundBasicInfo).filter(FundBasicInfo.fund_code == fund_code).first()
-        tag = _build_industry_tag_from_cached_holdings(
-            raw_holdings,
-            industry_lookup,
-            fund_name=basic.fund_name if basic else None,
-            fund_type=basic.fund_type if basic else None,
-        )
-        tag_map[fund_code] = tag
-        _upsert_fund_industry_tag(db, fund_code, tag, detail={'source': 'screening_cache_backfill'})
-    return tag_map
 
 
 def _build_fund_industry_exposure(db: Session, fund_code: str, force_refresh=False):

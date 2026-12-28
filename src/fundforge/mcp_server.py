@@ -69,8 +69,7 @@ def create_server(sdk: FundForge):
         sdk.institutional_holdings,
         description="CNInfo quarter-end stock or industry coverage across funds, sorted by fund count.",
     )
-    server.add_tool(sdk.screen, description="Screen funds in the local research database.")
-    server.add_tool(sdk.research_dashboard, description="Read local research statistics and ETF tracking.")
+    server.add_tool(sdk.research_dashboard, description="Fetch online fund rankings, theme statistics and ETF quotes.")
     server.add_tool(
         sdk.backtest, description="Backtest a fund on historical unit NAV, optionally from a fixed snapshot."
     )

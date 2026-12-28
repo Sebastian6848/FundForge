@@ -15,7 +15,7 @@ SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 
 def init_db():
-    """Serialize SQLite startup so the API and an external worker can start together."""
+    """Serialize SQLite startup across API and SDK processes."""
     ensure_storage()
     config = Config()
     config.set_main_option("script_location", str(Path(__file__).with_name("migrations")))

@@ -18,7 +18,6 @@ from .fund.public import money_market as money_market
 from .fund.public import trading as trading
 from .fund.rankings import eastmoney_page as eastmoney_page
 from .market_data import etf as etf
-from .market_data import industry as industry
 from .market_data import market as market
 from .market_data import news as news
 from .market_data import sectors as sectors

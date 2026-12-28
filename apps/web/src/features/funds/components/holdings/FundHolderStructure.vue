@@ -1,6 +1,7 @@
 <template>
   <UiCard
     title="持有人结构"
+    :meta="holderStructure?.categories?.length ? `${holderStructure.categories.length} 期` : ''"
     :expandable="expandable"
     :expanded="isExpanded"
     @expand="$emit('expand')"
@@ -52,6 +53,7 @@ import {
   baseTooltip,
   flatBarRadius,
   getChartPalette,
+  historyZoom,
   useEChart
 } from '../../../../shared/chartTheme'
 
@@ -93,25 +95,31 @@ export default {
 
       const seriesData = series.value.map((serie, idx) => {
         const color = pickColor(serie.name)
-        const isTop = idx === series.value.length - 1
+        // Employee holdings overlap with individual holdings.
+        if (serie.name.includes('内部')) {
+          return { name: formatLegendName(serie.name), type: 'line', data: serie.data,
+            symbolSize: 4, itemStyle: { color } }
+        }
+        const isTop = idx === 1
         return {
           name: formatLegendName(serie.name),
           type: 'bar',
           stack: 'total',
           barMaxWidth: 32,
-          barWidth: '48%',
+          barWidth: categories.value.length > 16 ? '75%' : '48%',
           data: serie.data,
           itemStyle: {
             color,
             borderRadius: flatBarRadius(isTop),
             borderColor: p.surface,
-            borderWidth: 1
+            borderWidth: categories.value.length > 16 ? 0 : 1
           }
         }
       })
 
       return {
-        grid: { left: 6, right: 8, top: 16, bottom: 28, containLabel: true },
+        dataZoom: historyZoom(categories.value.length, dark),
+        grid: { left: 6, right: 8, top: 16, bottom: categories.value.length > 8 ? 50 : 28, containLabel: true },
         tooltip: baseTooltip(dark, {
           axisPointer: { type: 'shadow', shadowStyle: { color: p.pointerShadow } },
           formatter: (params) => {

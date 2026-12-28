@@ -120,27 +120,89 @@ def _income_series(code, kind):
     return [dict(date=d, value=points[d]) for d in sorted(points)[-90:]]
 
 
+def _detail_holdings(code, ths_only):
+    report = holdings(code, source="ths" if ths_only else "auto")
+    stocks = report.get("stock_codes") or []
+    if ths_only or report.get("source") != "ths" or not report.get("report_date") or not stocks:
+        return report
+
+    # Preserve THS weights, changes and values. Only supplement matching disclosure rows.
+    extra = _optional("portfolio.industry", lambda: public_funds.eastmoney_holdings(code))
+    if not extra or extra.get("report_date") != report["report_date"]:
+        return report
+    industries = {
+        row["code"]: row["industry"] for row in extra.get("stock_codes", [])
+        if row.get("code") and row.get("industry") not in (None, "", "-", "--")
+    }
+    if not any(not row.get("industry") and row["code"] in industries for row in stocks):
+        return report
+    enriched = [
+        dict(row, industry=industries[row["code"]])
+        if not row.get("industry") and row["code"] in industries else row
+        for row in stocks
+    ]
+    return dict(report, stock_codes=enriched, stock_codes_new=enriched, industry_source="eastmoney")
+
+
 def _collect(code, legacy, ths_only):
     tasks = {
         "profile": lambda: ths.profile(code),
         "overview": lambda: ths.overview(code),
         "peer_performance": lambda: ths.performance(code),
         "trading": lambda: _status(code),
-        "portfolio": lambda: holdings(code, source="ths" if ths_only else "auto"),
+        "portfolio": lambda: _detail_holdings(code, ths_only),
     }
     if not ths_only:
         tasks["eastmoney"] = lambda: legacy(code)
         tasks["regulatory"] = lambda: csrc.report(code)
         tasks["archive"] = lambda: em.profile(code)
         tasks["actions"] = lambda: em.actions(code)
+        tasks["scale_history"] = lambda: em.scale_history(code)
+        tasks["asset_allocation"] = lambda: em.allocation_history(code)
+        tasks["holder_structure"] = lambda: em.holder_history(code)
     jobs = {key: _pool.submit(_optional, key, fetch) for key, fetch in tasks.items()}
     return {key: job.result() for key, job in jobs.items()}
+
+
+def _extend_charts(detail, sections, origins):
+    charts = {
+        **(sections.get("scale_history") or {}),
+        "asset_allocation": sections.get("asset_allocation"),
+        "holder_structure": sections.get("holder_structure"),
+    }
+    for key, archive in charts.items():
+        if not archive or not archive["categories"]:
+            continue
+        recent = detail.get(key) or {}
+        dates = recent.get("categories") or []
+        if not dates or not recent.get("series"):
+            detail[key] = archive
+        else:
+            # Keep the original precision and latest disclosures even when F10 lags.
+            prefix = [d for d in archive["categories"] if d < dates[0]]
+            if not prefix:
+                continue
+            n = len(prefix)
+            if key == "scale_fluctuation":
+                items = archive["series"][:n] + recent["series"]
+            else:
+                columns = {item["name"]: item["data"] for item in archive["series"]}
+                if any(item.get("name") not in columns for item in recent["series"]):
+                    continue
+                items = [
+                    dict(item, data=columns[item["name"]][:n] + item["data"])
+                    for item in recent["series"]
+                ]
+            detail[key] = dict(recent, categories=prefix + dates, series=items)
+        origins[key] = "eastmoney"
 
 
 def _add_holdings(detail, pf, origins):
     if pf and pf["success"]:
         detail["portfolio"] = pf
         origins["portfolio"] = pf["source"]
+        if pf.get("industry_source"):
+            origins["portfolio.industry"] = pf["industry_source"]
         history = pf.get("allocation_history", [])[::-1]
         if history and not (detail.get("asset_allocation") or {}).get("series"):
             detail["asset_allocation"] = dict(
@@ -314,6 +376,7 @@ def integrated_detail(code, legacy, mode):
         if returns:
             detail["performance"] = returns
             origins["performance"] = peer_source
+    _extend_charts(detail, sections, origins)
     pf = sections["portfolio"]
     _add_holdings(detail, pf, origins)
     if info.get("is_hb") in (True, 1, "1", "true"):

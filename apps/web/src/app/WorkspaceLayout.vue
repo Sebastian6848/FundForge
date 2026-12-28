@@ -1,6 +1,6 @@
 <template>
   <div class="workspace">
-    <div class="app-frame" :class="{ 'sidebar-collapsed': sidebarCollapsed }">
+    <div class="app-frame" :inert="watchlistDrawerOpen" :class="{ 'sidebar-collapsed': sidebarCollapsed }">
       <aside class="nav-sidebar" :class="{ collapsed: sidebarCollapsed }">
         <div class="sidebar-top">
           <div class="brand" @click="resetToDashboard" title="返回市场大盘">
@@ -74,18 +74,6 @@
             </button>
             <button
               class="nav-item"
-              :class="{ active: viewMode === 'screening' }"
-              @click="navigateToMode('screening')"
-              title="基金筛选"
-            >
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
-                <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
-              </svg>
-              <span v-show="!sidebarCollapsed">基金筛选</span>
-            </button>
-
-            <button
-              class="nav-item"
               :class="{ active: viewMode === 'backtest' }"
               @click="navigateToMode('backtest')"
               title="定投回测"
@@ -114,18 +102,6 @@
 
           <div class="nav-group">
             <span v-show="!sidebarCollapsed" class="nav-group-label">快捷</span>
-            <button
-              class="nav-item"
-              :class="{ active: watchlistDrawerOpen }"
-              @click="watchlistDrawerOpen = !watchlistDrawerOpen"
-              title="我的自选"
-            >
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
-                <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-              </svg>
-              <span v-show="!sidebarCollapsed">我的自选</span>
-            </button>
-
             <button
               class="nav-item"
               :class="{ active: compareMode }"
@@ -188,7 +164,12 @@
           </div>
 
           <div class="topbar-search">
-            <StockSearch v-if="isStock" />
+            <InstrumentSearch
+              v-if="isStock || viewMode === 'dashboard'"
+              :key="viewMode"
+              :include-funds="viewMode === 'dashboard'"
+              @fund-selected="handleHeaderSearch"
+            />
             <FundSearch v-else @fund-selected="handleHeaderSearch" :compact="true" />
           </div>
 
@@ -196,12 +177,6 @@
             <button v-for="(label, key) in stockSections" :key="key" @click="goToSection(key)">{{ label }}</button>
           </nav>
           <div v-else-if="!isStock" class="topbar-actions">
-            <button class="ui-btn" @click="watchlistDrawerOpen = !watchlistDrawerOpen">
-              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
-                <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-              </svg>
-              <span>自选</span>
-            </button>
             <button class="ui-btn ui-btn-primary" @click="handleSidebarCompare">
               <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M12 5v14M5 12h14" />
@@ -223,12 +198,28 @@
       </div>
     </div>
 
+    <button
+      ref="watchlistTrigger"
+      class="watchlist-trigger"
+      type="button"
+      aria-label="打开我的自选"
+      title="我的自选"
+      aria-haspopup="dialog"
+      :aria-expanded="watchlistDrawerOpen"
+      :inert="watchlistDrawerOpen"
+      @click="watchlistDrawerOpen = true"
+    >
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
+        stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="m15 5-7 7 7 7" />
+      </svg>
+    </button>
     <Transition name="drawer-slide">
-      <div v-if="watchlistDrawerOpen" class="drawer-overlay" @click.self="watchlistDrawerOpen = false">
-        <div class="drawer-panel">
+      <div v-if="watchlistDrawerOpen" class="drawer-overlay" @keydown.esc.stop="watchlistDrawerOpen = false" @click.self="watchlistDrawerOpen = false">
+        <div class="drawer-panel" role="dialog" aria-modal="true" aria-labelledby="watchlist-title">
           <div class="drawer-header">
-            <h3>我的自选</h3>
-            <button class="icon-btn" @click="watchlistDrawerOpen = false" aria-label="关闭自选抽屉">
+            <h3 id="watchlist-title">我的自选</h3>
+            <button ref="drawerClose" class="icon-btn" @click="watchlistDrawerOpen = false" aria-label="关闭自选抽屉">
               <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M18 6L6 18M6 6l12 12" />
               </svg>
@@ -251,12 +242,12 @@
 </template>
 
 <script setup>
-import { computed, ref, onMounted, onUnmounted } from 'vue'
+import { computed, ref, watch, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { storeToRefs } from 'pinia'
-import { useWorkspace } from './workspace'
+import { fundCode, useWorkspace } from './workspace'
 import FundSearch from '../features/funds/components/FundSearch.vue'
-import StockSearch from '../features/stocks/StockSearch.vue'
+import InstrumentSearch from '../shared/components/InstrumentSearch.vue'
 import FundWatchlist from '../features/watchlist/components/FundWatchlist.vue'
 
 const stockSections = { quote: '行情', financials: '财报', profile: '档案', dividends: '分红' }
@@ -267,7 +258,20 @@ const store = useWorkspace()
 const { compareFunds, watchlistDrawerOpen } = storeToRefs(store)
 const { handleAddToCompare, handleSidebarCompare, toggleCompareMode } = store
 const handleHeaderSearch = store.openFund
-const handleDrawerFundView = store.openFund
+const watchlistTrigger = ref(null)
+const drawerClose = ref(null)
+watch(watchlistDrawerOpen, open => {
+  const target = open ? drawerClose : watchlistTrigger
+  target.value?.focus({ preventScroll: true })
+}, { flush: 'post' })
+
+function handleDrawerFundView(selection) {
+  if (route.name !== 'backtest') return store.openFund(selection)
+  const code = fundCode(selection)
+  if (!code) return
+  watchlistDrawerOpen.value = false
+  router.push({ name: 'backtest', params: { code } })
+}
 const viewMode = computed(() => route.name)
 const isStock = computed(() => ['stock', 'stockList'].includes(viewMode.value))
 const pageTitle = computed(() => String(route.meta.title || '市场大盘'))
