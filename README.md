@@ -1,221 +1,194 @@
 # FundForge
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT) [![Python](https://img.shields.io/badge/Python-3.11+-blue.svg)]() [![Vue.js](https://img.shields.io/badge/Vue.js-3-green.svg)]()
+在本地研究基金和股票。用跨期榜单找到候选基金，沿着披露持仓查看个股财报，再用历史净值比较策略的收益与回撤。
 
-FundForge 是本地运行的基金与股票研究工作台。你可以从全球行情和行业表现出发，查看个股财报、基金净值与披露持仓，再做基金对比、持仓跟踪和历史回测。Vue 工作台、Python SDK 和本地 MCP 工具共用 Python 业务逻辑。
+[快速开始](#快速开始) · [研究示例](#研究示例) · [数据与存储](#数据与存储) · [Python 与 MCP](#python-与-mcp) · [容器部署](#容器部署) · [开发与验证](#开发与验证)
 
-[快速开始](#快速开始) · [研究工具](#研究工具) · [市场大盘](#市场大盘) · [Python 和 MCP](#python-和-mcp) · [部署与验证](#部署与验证)
+![投研看板按基金类型展示长短两个周期的入榜情况](docs/images/research-overlap.png)
+
+| 使用方式 | 适合的任务 | 启动入口 |
+| --- | --- | --- |
+| 浏览器工作台 | 看行情、查披露、管理自选、回测 | [本地启动](#快速开始)或 [Docker Compose](#容器部署) |
+| Python SDK | 批量取数、计算风险、编写研究脚本 | [调用示例](#python-与-mcp) |
+| MCP 客户端 | 让本地工具查询行情、基金和投研数据 | [客户端配置](docs/architecture/fundforge.md#mcp-和自动化) |
+
+三种入口共用 Python 业务逻辑。查询最新行情、榜单和公告需要联网。使用已有净值计算风险可以离线完成。
 
 ## 快速开始
 
-准备 Python 3.11 或更高版本、Node.js 18 或更高版本和 npm。推荐安装 uv，便于同步锁定的 Python 依赖。
-
-Linux 或 WSL 在仓库根目录运行 `./一键启动.sh`，Windows 运行 `一键启动.bat`。脚本会安装依赖，保留已有配置。缺少配置时，有示例文件就复制，否则使用默认值。未指定 `FLASK_PORT` 时，脚本会在 5000 至 5010 中选择可用端口，并同步设置前端代理。打开 [本地工作台](http://localhost:5173/)。Linux 终端按 Ctrl+C 可停止三个服务。
-
-手动开发时，在根目录完成初始化。已有配置文件请保留。
+准备 Git、Python 3.11+、Node.js 18+ 和 npm。建议安装 uv，按仓库中的 `uv.lock` 同步 Python 依赖。只使用 SDK 或 MCP 时可跳过前端安装，直接前往 [Python 与 MCP](#python-与-mcp)。
 
 ```bash
-for dir in . services/data-bridge; do
-  if [ -f "$dir/.env.example" ]; then cp -n "$dir/.env.example" "$dir/.env"; fi
-done
-uv sync --frozen
-npm --prefix services/data-bridge ci
-npm --prefix apps/web ci
+git clone https://github.com/Sebastian6848/FundForge.git
+cd FundForge
 ```
 
-在三个终端分别执行下表命令。
-
-| 入口 | 在仓库根目录执行 | 默认端口 |
-| --- | --- | --- |
-| TypeScript 数据服务 | `npm --prefix services/data-bridge run dev` | 3100 |
-| Flask API | `uv run --frozen fundforge-api` | 5000 |
-| Vue 工作台 | `npm --prefix apps/web run dev` | 5173 |
-
-Python 默认配置可直接使用。如需自定义，在根目录创建 `.env`。数据服务读取自己的 `services/data-bridge/.env`。请勿提交密钥和数据库。
-
-从旧版本升级后，请同步依赖并重启 API 和前端。若涨幅榜缺少最新价和市值，请检查前端代理是否仍指向旧版 API。
-
-## 研究工具
-
-从侧栏选择「个股研究」或「基金研究」先看列表。点击整行，或在顶部输入名称、代码或拼音并选择搜索结果，即可打开详情。再次点击侧栏入口可返回列表。已有的个股和基金详情链接仍可直接打开。
-
-蓝色表头和向下箭头标记当前排序列。窄屏下排序列移到名称旁，左右滑动可看其余指标，名称和代码保持可见。缺失值显示为「—」。
-
-### 个股研究
-
-[打开个股研究](http://localhost:5173/#/stock) 后可在两种 A 股榜单之间切换。
-
-| 榜单 | 样本与排序 |
+| 系统 | 在仓库根目录运行 |
 | --- | --- |
-| 大市值（默认） | 从各行业市值前五名中按市值降序取前 20 只 |
-| 涨幅榜 | 从行情样本中选出最近交易日上涨的股票，按涨幅降序取前 20 只 |
+| Linux / WSL | `./一键启动.sh` |
+| Windows PowerShell | `.\一键启动.bat` |
 
-列表同时展示行业、细分板块、行业涨跌、市值（亿元）、最新价（元）和个股涨跌幅。行业涨跌按样本市值加权。榜单与大盘热力图共用快照，缓存 5 分钟。采集时间与交易时间可能不同。
+首次启动会安装依赖并保留已有配置。没有 uv 时，脚本会使用 Python 虚拟环境和 pip。默认配置无需创建 `.env`。
 
-![个股列表与行业表现](docs/images/stock-list.png)
+打开 **[http://localhost:5173](http://localhost:5173/)**。在市场大盘顶部输入 `000001`，从[同码搜索结果](docs/images/asset-search.png)中分别选择股票和基金，进入对应详情。Linux / WSL 下按 Ctrl+C 可停止整组服务，Windows 下关闭脚本打开的三个服务窗口。
 
-也可以从基金重仓股弹窗进入个股详情。海外股票建议输入英文名或带交易所后缀的代码，例如 `7203.T`。链接可直接打开对应股票，例如 [腾讯控股](http://localhost:5173/#/stock/0700.HK)。
+<details>
+<summary>排查启动失败、页面空白或接口无响应</summary>
 
-- 报价每分钟更新，部分市场提供延迟报价或日线收盘价。请查看来源和行情时间。
-- 日、周、月 K 线支持蜡烛图、折线和明细。区间涨跌按所选区间首末收盘价计算。「全部」显示本次来源返回的全部历史记录。
-- 在利润表、资产负债表、现金流量表之间切换。图表展示主要指标，明细显示来源提供的全部标准化字段。留意报表币种和交易币种的区别。
-- 在现金分红区切换来源核对记录，例如 A 股可选巨潮查看派息日。
+- **工作台打不开**　检查终端中的 Vite 输出。脚本要求 5173 可用，已有实例运行时可直接访问。
+- **页面能打开但没有数据**　依次访问 [工作台代理的 API](http://localhost:5173/api/data/stats) 和 [数据服务健康检查](http://127.0.0.1:3100/api/health)。两者应返回 JSON。健康检查成功后，单个板块仍可能因上游限流或休市而缺少数据。
+- **API 端口冲突**　未指定 `FLASK_PORT` 时，脚本从 5000 至 5010 中选择可用端口并同步给 Vite。分开启动时，API 和工作台两个终端应设置相同的 `FLASK_PORT`。
+- **从旧版升级**　先备份数据，阅读[迁移说明](docs/architecture/fundforge.md#从旧目录升级)。当前版本已移除旧基金筛选页和后台任务队列，无需启动 worker。更新依赖后重启服务。
 
-![个股研究](docs/images/stock-research.png)
+</details>
 
-### 基金研究
+## 研究示例
 
-[打开基金研究](http://localhost:5173/#/fund) 默认按股票型基金近一月收益率降序展示前 20 名。可切换股票型、混合型、指数型、债券型、QDII 和 FOF，也可以选择其他收益周期重新排名。
+### 哪些基金在短期和年度榜上都出现了？
 
-每行列出净值日、单位净值、日涨幅，以及近一月、近三月、近半年、近一年、近三年的收益率。不同份额分别列示。比较前先核对净值日，尤其是 QDII 基金。
+1. 打开[投研看板](http://localhost:5173/#/research)，在「榜单交集」选择股票型和近 3 月。系统从同一来源读取近 3 月和近 1 年收益榜，各取前 100 名。
+2. 在「两期入榜」中查看两期名次、收益和净值日。切换到单期入榜分组，查看哪些份额只出现在其中一张榜上。**单期入榜不能直接推断另一期间亏损**，榜外和缺少有效收益的记录都不计入该期。
+3. 点击基金进入详情，查看净值走势、最大回撤和修复过程。切到同类排名，读数 75% 表示击败约四分之三的同类份额。A、C 等份额按代码分别统计。
+4. 展开[历史披露图表](docs/images/fund-history.png)，对照规模、申赎、资产配置与持有人结构。拖动底部滑块查看局部，切换「明细」核对具体报告期。
 
-![基金多周期收益排行](docs/images/fund-list.png)
+想从单个周期开始，可直接打开[基金研究](http://localhost:5173/#/fund)。默认展示股票型基金近一月收益前 20 名，还可切换混合型、指数型、债券型、QDII 和 FOF。
 
-## 市场大盘
+<details>
+<summary>查看分类表现、指数主题和 ETF 成交的统计范围</summary>
 
-- 顶部显示上海、香港、东京、伦敦、纽约当地时间和交易状态。切换涨跌配色后，浏览器会记住偏好。
-- 全球行情按区域筛选。点击指数查看当日分时、报价日期和来源。休市时保留最近交易日，免费行情可能延迟。
-- 宏观与情绪默认显示 CNN 恐惧与贪婪、VIX、美债收益率、美元指数、离岸人民币、现货黄金、WTI 原油和比特币。点击「更多资产」查看其余报价及时间。
-- 行业热力图可切换 A 股、标普 500 和美股上市中概股。面积表示样本市值，颜色表示涨跌幅。点击行业查看涨跌幅绝对值最大的五只股票，点击名称进入个股研究。A 股明细支持依次展开行业、细分板块和成分股，可按名称或代码搜索，按涨跌幅排序。
-- 市场成交支持查看沪深北近 7、20、60 个交易日成交额。海外指数成交量和金属、能源、农产品共 12 个期货品种还可查看近一年走势。走势图颜色按区间首尾值判定，「较前日」单独显示日变化。现货贵金属栏并排展示黄金9999、现货黄金、现货白银及中国黄金、周大福的价格与涨跌幅。金店显示最近一次报价，悬停可查看报价时间。现货和期货的报价时间与交易日可能不同。
-- 右栏「全球新闻」按市场、财经、央行和中文筛选，可搜索标题、筛选来源并打开原文。国内快讯合并到「全部」和「中文」，点击标题可展开正文。
+| 看板 | 如何读取 |
+| --- | --- |
+| [分类表现](docs/images/research-dashboard.png) | 每类先取近一年收益前 100 个份额，再计算这些份额在各周期的收益中位数。样本偏向年榜前列，不能代表全类基金。 |
+| 指数主题 | 根据指数型基金年榜前 500 条记录的名称归类，反映样本中的主题表现。 |
+| ETF 成交 | 按数据源返回的 ETF 样本成交额排序，覆盖范围取决于当次来源。 |
 
-![市场大盘](docs/images/市场大盘.png)
+</details>
 
-![行业和成分股明细](docs/images/行业明细.png)
+### 基金披露了哪些股票？
 
-## 基金分析与持仓
+在[基金详情](http://localhost:5173/#/fund/110022)中找到重仓持股，先核对报告期。持仓市值以万元计，占比变动以百分点计。例如从 5% 升到 7%，变动为 +2 个百分点。可从[法定披露](docs/images/fund-filings.png)打开公告原文，核对报告日期和披露范围。
 
-### 基金详情
+点击持股名称，在弹窗中进入个股研究。对照日、周、月 K 线，查看利润表、资产负债表、现金流量表和现金分红。跨市场比较时，分别核对成交币种和报表币种。
 
-- 搜索基金代码或名称，可以显示基金的详细信息，辅助挑选基金。
-- 点击任意页面最右侧的常驻箭头，「我的自选」从右侧滑入，主页面变暗。可查看估值、管理分组和选择基金。点击遮罩、关闭按钮或按 Esc 收起。
-- 业绩走势：包含本基金的历史走势、与同类基金和沪深300指数的收益对比、最大回撤及修复情况。
-- 同类排名走势显示击败同类的比例，越高排名越靠前。图中 75% 为前 25% 的分界线，25% 为后 25% 的分界线。
-- 资产配置、持有人结构、基金规模变动、申购赎回情况默认展示可获取的全部历史。超过 8 期时可拖动图表底部滑块查看局部，切换「明细」按日期倒序查看数值。各表起始时间与披露频率可能不同。
-- 基金经理能力评估：调用东方财富API，绘制经理能力雷达图。
-- 同类型基金涨幅榜按基金大类展示前 20 名，A/C 等份额分列。切换排序周期可查看近一月到近三年、今年来的排行，并对照净值日、单位净值、日涨幅和近一周等收益。点击一行打开对应基金。
+![基金详情中的业绩走势与披露持仓](docs/images/基金详情.png)
 
-- 重仓持股明细按披露报告期展示股票、行业、持仓占比、占比变动和持仓市值。占比变动以百分点计，红色表示增加，绿色表示减少。持仓市值以万元计，缺失值显示为「—」。
-- 「档案与费率」可查看投资理念、策略与范围。「分红与公告」列出派息、拆分与公告。「法定披露」支持按文件类型筛选公告，点击标题打开 PDF 原文。跨基金排行见[基金研究](#基金研究)。
-- 默认使用 `integrated`。如已有环境配置显式指定 `FUND_DEFAULT_SOURCE=legacy`，改为 `integrated` 并重启 API 才会启用新面板。
+也可以从[市场大盘](http://localhost:5173/#/)出发。热力图面积表示样本市值，颜色表示涨跌幅。展开 A 股行业和细分板块可定位成分股。[个股研究](http://localhost:5173/#/stock)提供大市值和涨幅榜，顶部搜索支持直接查找 `0700.HK`、`AAPL`、`7203.T` 等代码。
 
-![自选抽屉](docs/images/watchlist-drawer.png)
+[市场全景](docs/images/市场大盘.png) · [行业明细](docs/images/行业明细.png) · [个股财报与行情](docs/images/stock-research.png) · [基金档案与费率](docs/images/fund-research.png)
 
-![基金详情与重仓持股](docs/images/基金详情.png)
+### 如何比较候选基金和定投策略？
 
-![档案与投资策略](docs/images/fund-research.png)
+| 目标 | 操作 |
+| --- | --- |
+| 保存候选 | 在基金详情添加自选。点击任意页面右侧箭头打开[我的自选](docs/images/watchlist-drawer.png)，管理分组和排序，按 Esc 收起。 |
+| 比较基金 | 打开[基金对比](http://localhost:5173/#/compare)，从自选中选 2 至 5 只基金，在[对比页](docs/images/基金对比.png)核对同一区间的收益和回撤。 |
+| 比较策略 | 打开[定投回测](http://localhost:5173/#/backtest)，选择定额、网格、均线或其他策略，再从自选选择一只基金。固定日期区间和资金条件，用买入持有作参照，查看[回测结果](docs/images/回测结果.png)并导出交易记录 CSV。 |
+| 跟踪持仓 | 在[估值与持仓](http://localhost:5173/#/portfolio)录入个人持仓和交易，查看估算的当日盈亏。 |
 
-![法定披露公告](docs/images/fund-filings.png)
+回测按单位净值模拟交易。披露持仓有时间差，不能把今天查到的持仓套用到过去的交易日。货币基金的万份收益和七日年化收益率也不能作为单位净值输入。
 
-![历史披露图表与同类型基金涨幅榜](docs/images/fund-history.png)
+## 数据与存储
 
-### 投研看板
+**备份时请区分浏览器和数据库。** 只复制 SQLite 文件会遗漏个人持仓与交易记录。开发地址和容器地址的端口不同，浏览器也会分别保存数据。
 
-[打开投研看板](http://localhost:5173/#/research) 查看分类表现、榜单交集、指数主题和 ETF 成交。分类表现按各类型近一年收益排名前 100 的份额统计，点击分组查看明细。榜单交集可比较短期与年度榜单，查看两期都入榜或仅在其中一期入榜的基金。
+| 内容 | 默认位置 | 使用时注意 |
+| --- | --- | --- |
+| 自选、分组、基金快照和披露存档 | `storage/database/funds.db` | 本地开发使用 SQLite。迁移前停止写入并备份。 |
+| 个人持仓和交易记录 | 浏览器 `localStorage` 中的 `realtime_holdings`、`realtime_trade_records` | 更换浏览器、地址或清除站点数据前，单独保存这两项。 |
+| 分类表现与榜单交集 | 当前标签页的 `sessionStorage` | 30 分钟内复用，之后先展示再更新，满 24 小时弃用。手动刷新会重新联网。 |
+| 列表缓存与数据库备份目录 | `storage/cache/`、`storage/backups/` | 均为本地运行文件，请勿提交。 |
 
-![投研看板](docs/images/research-dashboard.png)
+基金详情默认使用 `integrated`，汇总东财、同花顺和证监会披露，并用新浪补充估值。排查差异时先看净值日、报告期和来源，再检查响应中的 `_data_source` 与 `_snapshot`。行情采集时间可能晚于实际交易时间，盘中估值与最终公布净值也可能不同。
 
-### 基金对比
+<details>
+<summary>自定义数据源和运行目录</summary>
 
-> [!NOTE]
->
-> 最多支持 5 只基金同时对比。点击「基金对比」后，在自选抽屉中选择至少 2 只基金，收起抽屉即可查看结果。
+Python 默认读取仓库根目录的 `.env`，TypeScript 数据服务读取 `services/data-bridge/.env`。修改后重启对应进程。
 
-- 多维度对比基金的收益率、规模、回撤、经理能力等指标，辅助挑选基金。
-- 对比最好在同类型基金中展开，跨板块对比意义不大。
+| 变量 | 用途 |
+| --- | --- |
+| `FUND_DEFAULT_SOURCE` | 基金详情默认来源。可用 `integrated`、`ths`、`legacy`、`data_service` 或 `auto`。显式请求参数优先。 |
+| `DATA_SERVICE_BASE_URL` | 数据服务 API 地址，本地开发可设为 `http://127.0.0.1:3100/api`。 |
+| `FUNDFORGE_HOME` | 在启动进程前设置，改变 Python 查找 `.env`、`storage/` 和静态文件的根目录。 |
+| `FUNDFORGE_DATABASE_URL` | 覆盖默认数据库连接。隔离测试时也要检查此项。 |
 
-![基金对比.png](docs/images/基金对比.png)
+更多细节见[数据契约与字段单位](docs/architecture/fundforge.md#统一金融数据层)和[数据服务文档](services/data-bridge/README.md)。
 
-### 定投回测
+</details>
 
-- 目前支持单基回测。点击右侧箭头，从自选抽屉选取基金后，在当前页面继续设置回测参数。
+## Python 与 MCP
 
-![定投回测.png](docs/images/定投回测.png)
-
-- 回测结果：
-
-![回测结果.png](docs/images/回测结果.png)
-
-### 实时估值
-
-- 可以对持有的基金进行实时估值并计算当日盈亏
-
-## Python 和 MCP
-
-脚本、定时任务和 Agent 可以直接调用 Python 数据层。查询报价、K 线、公司资料、财报、估值、分红和基金净值无需启动 Flask。
+在仓库根目录执行 `uv sync --frozen`，再用 `uv run --frozen python` 进入解释器。下例用 30 个模拟净值点验证最大回撤，无需启动 Web 服务或连接行情源。
 
 ```python
-from fundforge import DataGateway
+from datetime import date, timedelta
+from fundforge import FundForge
 
-data = DataGateway()
-matches = data.search_stocks("Toyota")
-quote = data.quote("600519.SH")
-bars = data.kline("0700.HK", start_date="20240101", end_date="20240201")
-profile = data.company_profile("600519.SH")
-financials = data.financial_statements("AAPL", period="quarterly", limit=4)
-valuation = data.valuation("0700.HK")
-dividends = data.dividends("7203.T", start_date="2024-01-01")
-stock = data.stock_detail("SAP.DE")
-print(stock["missing"], stock["sections"]["quote"]["source"])
-nav = data.nav_history("110022", "20240101", "20240201")
-detail = data.fund_detail("110022")
-filings = data.filings("110022")
-holdings = data.holdings("110022", report_date="2025-12-31")
-ranking = data.rankings("gp", period="1y", page_size=20)
-qdii = data.qdii("A")
-coverage = data.institutional_holdings("20240930", scope="industry")
+start = date(2025, 1, 1)
+values = [1.0] * 10 + [1.2] * 10 + [1.08] * 10
+points = [
+    {"date": (start + timedelta(days=i)).isoformat(), "net_worth": value}
+    for i, value in enumerate(values)
+]
+metrics = FundForge.risk_metrics(points, as_of=date(2025, 1, 30))
+print(metrics["max_drawdown_all"])  # 从 1.20 跌至 1.08，输出 10.0（%）
 ```
 
-MCP 客户端可在仓库目录运行 `uv run --frozen --extra mcp fundforge-mcp`。详见[数据源、字段单位与 MCP 配置](docs/architecture/fundforge.md#统一金融数据层)。
+联网后，可用同一个 SDK 复现看板中的榜单交集。以下示例按份额代码和两期名次输出结果。
 
-## 项目结构
+```python
+from fundforge import FundForge
 
-```text
-apps/
-  api/                 Flask 应用工厂、请求会话和分域路由
-  web/src/             Vue 工作台、路由、功能页面和请求客户端
-src/fundforge/
-  sdk.py               Python 调用入口
-  application/         跨模块用例
-  funds/ portfolio/    基金行业、存储和自选
-  market/              投研统计和 ETF 成交
-  analytics/           风险指标和行业暴露
-  backtesting/         策略、执行、核算和绩效
-  data/                DataGateway、数据源、采集流程和快照
-  core/                配置、错误、净值等公共类型和函数
-  infrastructure/      数据库、缓存和 HTTP 客户端
-services/data-bridge/  Express 与外部数据供应商
-storage/               本地运行文件，启动时自动创建，Git 忽略
-  database/            SQLite 主库 funds.db
-  cache/               基金、股票和板块排行缓存
-  backups/             数据库备份
-tests/                 行为测试、接口清单和回归样本
-deploy/                容器构建与编排
-docs/                  架构、开发笔记和示例
+board = FundForge.ranking_overlap(category="gp", period="3m")
+for row in board["items"]:
+    if row["short_rank"] and row["annual_rank"]:
+        print(row["code"], row["short_rank"], row["annual_rank"])
 ```
 
-## 部署与验证
+需要单独查询净值、持仓或股票时，使用 [DataGateway](src/fundforge/data/gateway.py)。通过 HTTP 调用同一榜单的路径为 `GET /api/research/ranking-overlap?category=gp&period=3m`，其他接口见[路由清单](tests/fixtures/routes.txt)。
 
-在根目录运行以下命令。使用默认配置时无需创建 `.env`。如需更改容器对外端口，可在根目录 `.env` 中设置 `FUNDFORGE_PORT`。
+MCP 客户端以仓库为工作目录，通过标准输入输出启动本地服务。
 
 ```bash
-docker compose -f deploy/compose.yaml build api data-bridge
-docker compose -f deploy/compose.yaml up -d --no-build
+uv run --frozen --extra mcp fundforge-mcp
 ```
 
-容器模式由 Flask 提供打包后的前端，访问 [本地部署](http://localhost:5000/)。API 使用挂载到 `/app/storage` 的命名卷 `storage`。该卷与本地 `storage/` 分开保存。已有部署请先按[迁移说明](docs/architecture/fundforge.md)转移数据库。
+客户端从其他目录启动时，按[配置示例](docs/architecture/fundforge.md#mcp-和自动化)填入仓库绝对路径。基金详情和对比可能写入本地快照或缓存。
+
+## 容器部署
+
+安装 Docker 和 Compose 后，在仓库根目录运行以下命令。
 
 ```bash
-uv run --frozen pytest
+docker compose -f deploy/compose.yaml up -d --build
+docker compose -f deploy/compose.yaml ps
+```
+
+打开 **[http://localhost:5000](http://localhost:5000/)**。Flask 同时提供前端和 API，数据服务仅在 Compose 网络内使用。若 5000 已占用，在启动前设置环境变量 `FUNDFORGE_PORT`。上文的工作台链接使用开发端口 5173，容器访问时保留 `#/` 后的路径并替换端口。
+
+容器将命名卷 `storage` 挂载到 `/app/storage`，与开发目录下的 `storage/` 分开。执行 `docker compose -f deploy/compose.yaml down` 可停止服务并保留卷。需要保留数据时请勿添加 `-v`。
+
+## 开发与验证
+
+手动开发时先执行 `uv sync --frozen`、`npm --prefix services/data-bridge ci` 和 `npm --prefix apps/web ci`，再分别在三个终端运行对应命令。
+
+| 模块 | 命令 | 默认端口 |
+| --- | --- | --- |
+| [TypeScript 数据服务](services/data-bridge/src/index.ts) | `npm --prefix services/data-bridge run dev` | 3100 |
+| [Flask API](apps/api/main.py) | `uv run --frozen fundforge-api` | 5000 |
+| [Vue 工作台](apps/web/src/app/router.ts) | `npm --prefix apps/web run dev` | 5173 |
+
+浏览器请求经 Flask 路由进入 [Python 业务层](src/fundforge/)。SDK 和 MCP 可直接调用这些能力。数据层负责来源选择、字段清洗、缓存和快照，具体分工见[开发指引](AGENTS.md)与[数据层约定](src/fundforge/data/AGENTS.md)。
+
+```bash
+uv run --frozen --extra mcp pytest
 npm --prefix services/data-bridge run typecheck
 npm --prefix services/data-bridge run build
 npm --prefix apps/web run typecheck
 npm --prefix apps/web run build
+python3 scripts/update_tree.py --check
 ```
 
-升级已有安装前，请阅读[架构与迁移说明](docs/architecture/fundforge.md)，尤其是存储位置和已移除的代理接口。数据服务接口见[数据服务文档](services/data-bridge/README.md)。
+---
 
-## 📝 免责声明
-
-本项目所有数据均来自公开接口，仅供个人学习及参考使用。数据可能存在延迟，不作为任何投资建议。
+FundForge 仅供学习与研究。公开数据可能延迟、缺失或修订，历史回测无法保证未来表现。页面、脚本及工具输出均不构成投资建议。
