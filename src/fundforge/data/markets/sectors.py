@@ -8,6 +8,7 @@ from typing import Any, Dict, List
 
 from fundforge.data.cache.sectors import SectorCache
 from fundforge.data.providers.eastmoney.api import market as em
+from fundforge.data.providers.sse.api import calendar
 from fundforge.infrastructure.http.errors import MarketDataError
 
 logger = logging.getLogger(__name__)
@@ -53,12 +54,11 @@ class MarketDataService(SectorCache):
         boards: List[Dict] = []
         source = ""
 
-        # 同花顺 (akshare) —— 唯一数据源
+        # 同一 SDK 依次访问同花顺和东财。
         try:
-            boards = self._get_boards_akshare(page_size)
+            boards, source = self._get_boards_akshare(page_size)
             if boards:
-                source = "akshare"
-                logger.info(f"[MarketData] 同花顺板块数据获取成功，共 {len(boards)} 条")
+                logger.info("板块数据来自 %s，共 %d 条", source, len(boards))
         except Exception as exc:
             logger.warning(f"[MarketData] akshare 板块列表失败: {exc}")
 
@@ -124,7 +124,7 @@ class MarketDataService(SectorCache):
         if not stocks:
             try:
                 stocks = self._get_constituents_akshare(board_code, page_size)
-                source = "akshare"
+                source = "ths"
             except Exception as exc:
                 logger.warning(f"[MarketData] 板块 {board_code} 成份股 akshare 失败: {exc}")
 
@@ -145,21 +145,21 @@ class MarketDataService(SectorCache):
         self._cache_set(cache_key, result, "industry_constituents")
         return result
 
-    def _get_boards_akshare(self, limit: int) -> List[Dict]:
+    def _get_boards_akshare(self, limit: int) -> tuple[list[dict], str]:
         """通过 akshare 获取板块（备选），提取包括主力资金在内的全部可用字段"""
         if _akshare_disabled():
-            return []
+            return [], ""
         from fundforge.data.providers.eastmoney.api import sectors as eastmoney
         from fundforge.data.providers.ths.api import sectors as ths
 
-        for provider in (ths, eastmoney):
+        for name, provider in (("ths", ths), ("eastmoney", eastmoney)):
             try:
                 rows = provider.boards(limit)
                 if rows:
-                    return rows
+                    return rows, name
             except Exception:
                 continue
-        return []
+        return [], ""
 
     def _get_constituents_akshare(self, board_code: str, limit: int) -> List[Dict]:
         from fundforge.data.providers.ths.api import sectors
@@ -175,11 +175,9 @@ class MarketDataService(SectorCache):
         now = datetime.now(timezone(timedelta(hours=8)))
         day = now.date()
         minutes = now.hour * 60 + now.minute
-        if day.weekday() >= 5 or minutes < 9 * 60 + 30:
+        if minutes < 9 * 60 + 30:
             day -= timedelta(days=1)
-        while day.weekday() >= 5:
-            day -= timedelta(days=1)
-        return day.strftime("%Y-%m-%d")
+        return calendar().date_to_session(day, direction="previous").date().isoformat()
 
 
 @cache
@@ -189,27 +187,25 @@ def get_market_data_service() -> MarketDataService:
 
 def _format_board(b: Dict[str, Any]) -> Dict[str, Any]:
     """将数据源字段映射为板块行情"""
-    raw_change = b.get("changePercent", 0)
-    raw_inflow = b.get("mainNetInflow", 0)
-    # 主力净流入占比：如果有净流入和成交额则计算，否则为 0
-    raw_amount = b.get("amount", 0)
-    inflow_pct = (raw_inflow / raw_amount * 100) if raw_amount else 0
-    # 如果 provider 明确给了占比则用 provider 的值
-    if b.get("mainNetInflowPercent"):
-        inflow_pct = b["mainNetInflowPercent"]
+    raw_change = b.get("changePercent")
+    raw_inflow = b.get("mainNetInflow")
+    raw_amount = b.get("amount")
+    inflow_pct = b.get("mainNetInflowPercent")
+    if inflow_pct is None and raw_amount and raw_inflow is not None:
+        inflow_pct = raw_inflow / raw_amount * 100
 
     return {
         "name": b.get("name", ""),
         "code": b.get("code", ""),
-        "change_pct": f"{round(raw_change, 2)}%",
-        "main_inflow": _format_amount_yi(raw_inflow),
-        "main_inflow_pct": f"{round(inflow_pct, 2)}%",
+        "change_pct": f"{round(raw_change, 2)}%" if raw_change is not None else None,
+        "main_inflow": _format_amount_yi(raw_inflow) if raw_inflow is not None else None,
+        "main_inflow_pct": f"{round(inflow_pct, 2)}%" if inflow_pct is not None else None,
         "raw_change": raw_change,
         "raw_main_inflow": raw_inflow,
-        "rise_count": b.get("riseCount", 0),
-        "fall_count": b.get("fallCount", 0),
+        "rise_count": b.get("riseCount"),
+        "fall_count": b.get("fallCount"),
         "leading_stock": b.get("leadingStock", ""),
-        "leading_pct": b.get("leadingStockChangePercent", 0),
+        "leading_pct": b.get("leadingStockChangePercent"),
     }
 
 

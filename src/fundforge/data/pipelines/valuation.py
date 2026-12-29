@@ -1,11 +1,16 @@
 import json
+import logging
 import re
 from datetime import datetime
+
+from sqlalchemy.exc import IntegrityError
 
 from fundforge.core.json import _json_dumps, _json_loads
 from fundforge.data.funds import estimates
 from fundforge.data.gateway import gateway
 from fundforge.infrastructure.database.models import FundEstimate, FundTrend
+
+logger = logging.getLogger(__name__)
 
 
 def _value_to_string(value):
@@ -86,21 +91,18 @@ def _upsert_fund_estimate(
             estimate_change=estimate_change,
             estimate_time=estimate_time,
         )
-        db.add(estimate_record)
         try:
-            db.flush()
-        except Exception:
-            # 并发竞态：另一个请求先插入了同一 fund_code
-            db.rollback()
-            existing = db.query(FundEstimate).filter(FundEstimate.fund_code == fund_code).first()
-            if existing:
-                _apply_estimate_fields(
-                    existing, name, net_worth, net_worth_date, estimate_value, estimate_change, estimate_time
-                )
-                estimate_record = existing
-            else:
-                # 极罕见情况，直接重新 add
+            with db.begin_nested():
                 db.add(estimate_record)
+                db.flush()
+        except IntegrityError:
+            # 并发插入只回滚保存点，保留已写入的详情。
+            existing = db.query(FundEstimate).filter(FundEstimate.fund_code == fund_code).first()
+            if existing is None:
+                raise
+            _apply_estimate_fields(
+                existing, name, net_worth, net_worth_date, estimate_value, estimate_change, estimate_time
+            )
 
     return {
         "fund_code": fund_code,
@@ -199,7 +201,7 @@ def _refresh_fund_detail_estimate_snapshot(db, fund_code, result=None):
     try:
         raw_data = estimates.trend_estimate(fund_code)
     except Exception as exc:
-        print(f"refresh detail snapshot: failed for {fund_code}: {exc}")
+        logger.warning(f"refresh detail snapshot: failed for {fund_code}: {exc}")
         return result
 
     if not raw_data:
@@ -259,7 +261,7 @@ def _sync_latest_official_nav(db, fund_code, result=None):
         if latest_ds:
             candidates.append(latest_ds)
     except Exception as exc:
-        print(f"sync official nav: gateway unavailable for {fund_code}: {exc}")
+        logger.warning(f"sync official nav: gateway unavailable for {fund_code}: {exc}")
 
     latest_trend = _latest_nav_from_fund_trend(db, fund_code)
     if latest_trend:
@@ -345,7 +347,7 @@ def _refresh_single_fund_estimate(db, fund_code):
         if estimate:
             result = _upsert_fund_estimate(db, fund_code, **estimate)
     except Exception as exc:
-        print(f"refresh single estimate: DataService unavailable for {fund_code}: {exc}")
+        logger.warning(f"refresh single estimate: DataService unavailable for {fund_code}: {exc}")
 
     detail_result = _refresh_fund_detail_estimate_snapshot(db, fund_code, result)
     if detail_result:
@@ -356,7 +358,7 @@ def _refresh_single_fund_estimate(db, fund_code):
         if result:
             return _sync_latest_official_nav(db, fund_code, result)
     except Exception as exc:
-        print(f"refresh single estimate: fundgz failed for {fund_code}: {exc}")
+        logger.warning(f"refresh single estimate: fundgz failed for {fund_code}: {exc}")
 
     latest = _latest_nav_from_fund_trend(db, fund_code)
     if latest:
@@ -376,7 +378,7 @@ def _refresh_single_fund_estimate(db, fund_code):
     # 兜底：尝试复用 FundEstimate 中已有的缓存数据（例如之前查看详情页时写入的）
     existing = db.query(FundEstimate).filter(FundEstimate.fund_code == fund_code).first()
     if existing:
-        print(f"refresh single estimate: reusing cached estimate for {fund_code}")
+        logger.info(f"refresh single estimate: reusing cached estimate for {fund_code}")
         return {
             "fund_code": fund_code,
             "estimate_value": existing.estimate_value,

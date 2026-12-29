@@ -2,23 +2,40 @@ import re
 from datetime import datetime
 from typing import Any, Dict, List
 
-from fundforge.data.cache.stocks import StockService
+from fundforge.core.fund_codes import normalize_fund_code
+
+
+def normalize_stock_code(internal_code):
+    """
+    Normalize internal EastMoney code to standard stock code.
+    - HK: 6990116 -> 06990
+    - A: 0025580 -> 002558, 6034861 -> 603486
+    - US/foreign (contains letters): return as-is, no mangling
+    """
+    if not internal_code:
+        return ""
+
+    str_code = str(internal_code).strip()
+
+    # Non-numeric codes → US/foreign stock, return as-is
+    if not str_code.isdigit():
+        return str_code
+
+    # Check if HK stock
+    if str_code.endswith("116") and len(str_code) > 3:
+        raw_code = str_code[:-3]
+        return raw_code.zfill(5)
+
+    # A-Share (remove last digit suffix)
+    if len(str_code) > 1:
+        raw_code = str_code[:-1]
+    else:
+        raw_code = str_code
+
+    return raw_code.zfill(6)
 
 
 class FundDataCleaner:
-    @property
-    def stock_service(self):
-        return StockService()
-
-    def normalize_fund_code(self, value: Any) -> str:
-        """Return fund codes as six-character strings so leading zeroes survive."""
-        if value is None:
-            return ""
-        code = str(value).strip().strip('"').strip("'")
-        if re.match(r"^\d{1,6}$", code):
-            return code.zfill(6)
-        return code
-
     def clean_js_variable(self, value: str) -> Any:
         """清洗JavaScript变量值"""
         if value is None:
@@ -140,7 +157,7 @@ class FundDataCleaner:
 
     def clean_fund_info(self, raw_data: Dict[str, Any]) -> Dict[str, Any]:
         """清洗基金基本信息"""
-        fund_code = self.normalize_fund_code(raw_data.get("fS_code"))
+        fund_code = normalize_fund_code(raw_data.get("fS_code"))
 
         # 尝试从本地缓存中获取基金类型
         fund_type = raw_data.get("fund_type_from_cache")
@@ -166,129 +183,19 @@ class FundDataCleaner:
         }
         return performance
 
-    @staticmethod
-    def _normalize_market(market: str, code: str = "") -> str:
-        """将各种来源的交易所标识统一为中文显示名。
-
-        支持: sh/sz/bj/hk 短码 → 上交所/深交所/北交所/港交所
-              中文名原样返回
-              美股代码(字母组成) → 美股
-        """
-        if not market or str(market).strip() in ("", "--", "None", "null"):
-            market = ""
-        else:
-            market = str(market).strip()
-
-        # 已是标准中文名，直接返回
-        if market in ("上交所", "深交所", "北交所", "港交所", "美股"):
-            return market
-
-        market_lower = market.lower()
-        mapping = {
-            "sh": "上交所",
-            "shanghai": "上交所",
-            "sz": "深交所",
-            "shenzhen": "深交所",
-            "bj": "北交所",
-            "beijing": "北交所",
-            "hk": "港交所",
-            "hongkong": "港交所",
-            "hong kong": "港交所",
-            "us": "美股",
-            "nasdaq": "美股",
-            "nyse": "美股",
-            "amex": "美股",
-        }
-        if market_lower in mapping:
-            return mapping[market_lower]
-
-        # 中文但不在已知列表 → 尝试匹配
-        for keyword, label in [
-            ("上海", "上交所"),
-            ("深圳", "深交所"),
-            ("北京", "北交所"),
-            ("香港", "港交所"),
-        ]:
-            if keyword in market:
-                return label
-
-        # DataService 可能返回空 market；尝试从代码推断
-        if not market and code:
-            code_str = str(code).strip()
-            # 包含字母的代码（如 AAPL, NVDA10, TCEHY）→ 美股/境外
-            if not code_str.isdigit():
-                return "美股"
-
-        # 无法识别但非空 → 保留原值
-        return market if market else "--"
-
     def clean_portfolio_data(self, raw_data: Dict[str, Any]) -> Dict[str, Any]:
-        """清洗投资组合数据（批量获取股票参考信息，减少请求次数）"""
-        # 获取原始代码列表
-        stock_codes_raw = self.clean_array_data(raw_data.get("stockCodes"))
-
-        # Phase 1: 归一化去重
-        code_pairs = []  # [(normalized_code, original_code), ...]
-        seen = set()
-        for code in stock_codes_raw:
-            normalized = self.stock_service.normalize_code(code)
-            if normalized and normalized not in seen:
-                seen.add(normalized)
-                code_pairs.append((normalized, code))
-            elif not normalized:
-                code_pairs.append(("", code))
-
-        unique_codes = [p[0] for p in code_pairs if p[0]]
-
-        # Phase 2: 批量请求 DataService（一次网络调用代替 N 次）
-        ds_lookup = {}
-        if unique_codes:
-            try:
-                ds_lookup = self.stock_service.references(unique_codes)
-            except Exception as e:
-                print(f"clean_portfolio_data: batch DataService call failed: {e}")
-
-        # Phase 3: 逐只拼装（优先用批量结果，缺失时回退本地 StockService 缓存）
-        enriched_stocks = []
-        if stock_codes_raw:
-            for code in stock_codes_raw:
-                try:
-                    normalized = self.stock_service.normalize_code(code)
-                    display_code = normalized or str(code)
-
-                    ds_data = ds_lookup.get(normalized)
-                    if ds_data:
-                        name = ds_data.get("name") or display_code
-                        market = ds_data.get("market") or "--"
-                    else:
-                        # Fallback to local StockService in-memory cache
-                        info = self.stock_service.get_stock_info(code)
-                        name = info.get("name", display_code) if info else display_code
-                        market = info.get("market", "--") if info else "--"
-
-                    enriched_stocks.append(
-                        {
-                            "code": display_code,
-                            "original_code": code,
-                            "name": str(name),
-                            "market": self._normalize_market(str(market), display_code),
-                            "ratio": 0,  # 数据源缺失占比，设为0
-                        }
-                    )
-                except Exception as e:
-                    print(f"Error processing stock code {code}: {e}")
-                    enriched_stocks.append({"code": str(code), "name": "Unknown", "market": "--", "ratio": 0})
-
-        portfolio = {
-            "stock_codes": enriched_stocks,
+        stocks = []
+        for value in raw_data.get("stockCodes") or []:
+            original = str(value or "").strip().strip('"').strip("'")
+            code = normalize_stock_code(original)
+            if code:
+                stocks.append({"code": code, "original_code": original, "ratio": None})
+        return {
+            "stock_codes": stocks,
+            "stock_codes_new": stocks,
             "bond_codes": self.clean_array_data(raw_data.get("zqCodes")),
-            # 为了让前端统一使用 enriched_stocks，我们将 stock_codes_new 也设为同样的数据
-            # 或者是 None，让前端回退到 stock_codes。
-            # 鉴于 stock_codes_new 格式复杂 (116.xxxx)，我们直接用处理好的数据覆盖它
-            "stock_codes_new": enriched_stocks,
             "bond_codes_new": self.clean_array_data(raw_data.get("zqCodesNew")),
         }
-        return portfolio
 
     def clean_asset_allocation(self, raw_data: Dict[str, Any]) -> Dict[str, Any]:
         """清洗资产配置数据"""
@@ -369,9 +276,9 @@ class FundDataCleaner:
     def clean_all_data(self, raw_data: Dict[str, Any]) -> Dict[str, Any]:
         """清洗所有数据"""
         if raw_data.get("fundcode") is not None:
-            raw_data["fundcode"] = self.normalize_fund_code(raw_data.get("fundcode"))
+            raw_data["fundcode"] = normalize_fund_code(raw_data.get("fundcode"))
         if raw_data.get("fS_code") is not None:
-            raw_data["fS_code"] = self.normalize_fund_code(raw_data.get("fS_code"))
+            raw_data["fS_code"] = normalize_fund_code(raw_data.get("fS_code"))
 
         # 先清洗净值走势（图表数据源，来自 pingzhongdata，通常比 fundgz 更新更快）
         net_worth_trend = self.clean_array_data(raw_data.get("Data_netWorthTrend"), "net_worth")

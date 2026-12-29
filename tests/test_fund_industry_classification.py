@@ -1,11 +1,11 @@
 import unittest
 
-from fundforge.analytics.exposure import _build_portfolio_industry_tag
+from fundforge.analytics.fund_industry import build_portfolio_industry_tag
 
 
 class FundIndustryClassificationTest(unittest.TestCase):
     def test_etf_feeder_uses_name_topic_without_holdings(self):
-        tag = _build_portfolio_industry_tag(
+        tag = build_portfolio_industry_tag(
             {
                 "fund_name": "华夏中证半导体ETF联接A",
                 "fund_type": "指数型",
@@ -15,7 +15,7 @@ class FundIndustryClassificationTest(unittest.TestCase):
         self.assertEqual(tag["basis"], "index_topic")
 
     def test_broad_index_uses_name_without_holdings(self):
-        tag = _build_portfolio_industry_tag(
+        tag = build_portfolio_industry_tag(
             {
                 "fund_name": "易方达沪深300指数增强A",
                 "fund_type": "指数型",
@@ -25,7 +25,7 @@ class FundIndustryClassificationTest(unittest.TestCase):
         self.assertEqual(tag["basis"], "broad_index_name")
 
     def test_qdii_nasdaq_uses_market_topic_without_holdings(self):
-        tag = _build_portfolio_industry_tag(
+        tag = build_portfolio_industry_tag(
             {
                 "fund_name": "广发纳斯达克100指数QDII",
                 "fund_type": "QDII",
@@ -42,7 +42,7 @@ class FundIndustryClassificationTest(unittest.TestCase):
             {"code": "000004", "name": "D", "industry": "新能源"},
             {"code": "000005", "name": "E", "industry": "医药"},
         ]
-        tag = _build_portfolio_industry_tag({"stock_codes_new": holdings})
+        tag = build_portfolio_industry_tag({"stock_codes_new": holdings})
         self.assertEqual(tag["name"], "新能源")
         self.assertEqual(tag["basis"], "holding_count")
         self.assertFalse(tag["has_weight"])
@@ -55,7 +55,7 @@ class FundIndustryClassificationTest(unittest.TestCase):
             {"code": "000004", "name": "D", "industry": "消费", "ratio": 10},
             {"code": "000005", "name": "E", "industry": "新能源", "ratio": 5},
         ]
-        tag = _build_portfolio_industry_tag({"stock_codes_new": holdings})
+        tag = build_portfolio_industry_tag({"stock_codes_new": holdings})
         self.assertEqual(tag["name"], "医药")
         self.assertEqual(tag["basis"], "holding_weight")
         self.assertTrue(tag["has_weight"])
@@ -67,7 +67,7 @@ class FundIndustryClassificationTest(unittest.TestCase):
             {"code": "000003", "name": "C", "industry": "新能源"},
             {"code": "000004", "name": "D", "industry": "银行"},
         ]
-        tag = _build_portfolio_industry_tag({"stock_codes_new": holdings})
+        tag = build_portfolio_industry_tag({"stock_codes_new": holdings})
         self.assertEqual(tag["name"], "混合型")
         self.assertEqual(tag["basis"], "mixed")
 

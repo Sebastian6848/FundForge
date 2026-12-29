@@ -1,14 +1,18 @@
+import logging
+
 from fundforge.analytics.risk import calculate_risk_metrics
 from fundforge.core.errors import ServiceError
+from fundforge.core.fund_codes import normalize_fund_code
 from fundforge.data.cache.fund_cache import save_sections
 from fundforge.data.gateway import gateway
-from fundforge.funds.codes import _normalize_fund_code
-from fundforge.funds.storage import (
+from fundforge.data.pipelines.fund_storage import (
     _build_cached_response,
     _save_risk_metrics,
     is_data_fresh,
 )
 from fundforge.infrastructure.database.models import FundRiskMetrics, FundTrend
+
+logger = logging.getLogger(__name__)
 
 
 def compare_data(db, fund_code, force_refresh=False):
@@ -23,7 +27,7 @@ def compare_data(db, fund_code, force_refresh=False):
     - 风险指标: FundRiskMetrics
     """
 
-    fund_code = _normalize_fund_code(fund_code)
+    fund_code = normalize_fund_code(fund_code)
     try:
         # 检查缓存数据是否新鲜（1周内）
         trend_record = db.query(FundTrend).filter(FundTrend.fund_code == fund_code).first()
@@ -133,6 +137,6 @@ def compare_data(db, fund_code, force_refresh=False):
     except ServiceError:
         raise
     except Exception as e:
-        print(f"Error fetching fund compare data: {e}")
+        logger.warning(f"Error fetching fund compare data: {e}")
         db.rollback()
         raise ServiceError({"error": str(e)}, 500)

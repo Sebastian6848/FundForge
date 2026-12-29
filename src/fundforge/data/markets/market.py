@@ -154,7 +154,8 @@ class MarketGateway(EquityResearch):
         limit = max(1, min(limit, 120))
         result = get_market_data_service().get_industry_boards(page_size=limit)
         rows = [
-            dict(row, raw_main_inflow=row["raw_main_inflow"] / 1e8) for row in result.get("data", [])[:limit]
+            dict(row, raw_main_inflow=row["raw_main_inflow"] / 1e8 if row.get("raw_main_inflow") is not None else None)
+            for row in result.get("data", [])[:limit]
         ]
         return dict(result, data=rows, total_count=len(rows), is_stale=result.get("is_stale", False))
 

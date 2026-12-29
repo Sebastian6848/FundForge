@@ -5,7 +5,7 @@ client = MarketClient()
 
 def fetch(count):
     url = f"https://finance.pae.baidu.com/selfselect/expressnews?rn={count}&pn=0&tag=A股&finClientType=pc"
-    response = client.baidu_session.get(url, timeout=10, verify=False)
+    response = client.baidu_session.get(url, timeout=10, verify=True)
     payload = response.json()
     if payload.get("ResultCode") != "0":
         return []

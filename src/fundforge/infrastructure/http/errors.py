@@ -37,9 +37,3 @@ class ParseError(MarketDataError):
     """响应解析失败（JSON 解析 / 字段缺失）"""
 
     pass
-
-
-class RateLimitError(MarketDataError):
-    """速率限制"""
-
-    pass

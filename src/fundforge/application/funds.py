@@ -1,14 +1,18 @@
+import logging
+
 from sqlalchemy import func
 
 from fundforge.core.errors import ServiceError
-from fundforge.funds.codes import _normalize_fund_code
-from fundforge.funds.industry import _build_fund_industry_exposure
+from fundforge.core.fund_codes import normalize_fund_code
+from fundforge.data.pipelines.industry import _build_fund_industry_exposure
 from fundforge.infrastructure.database.models import (
     FundBasicInfo,
     FundRiskMetrics,
     FundTrend,
     FundWatchlist,
 )
+
+logger = logging.getLogger(__name__)
 
 
 def get_fund_industry_exposure(db, fund_code, force_refresh):
@@ -26,7 +30,7 @@ def get_fund_industry_exposure(db, fund_code, force_refresh):
     try:
         db.commit()
     except Exception as exc:
-        print(f"industry exposure commit failed: {exc}")
+        logger.warning(f"industry exposure commit failed: {exc}")
         db.rollback()
 
     return {
@@ -36,7 +40,7 @@ def get_fund_industry_exposure(db, fund_code, force_refresh):
 
 
 def get_fund_data_versions(db, fund_code):
-    fund_code = _normalize_fund_code(fund_code)
+    fund_code = normalize_fund_code(fund_code)
     """
     获取单只基金各数据源的版本时间
     用于前端检测数据一致性

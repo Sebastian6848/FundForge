@@ -1,5 +1,5 @@
-from flask import Flask, jsonify
-from flask_cors import CORS
+from flask import Flask, jsonify, request
+from werkzeug.exceptions import HTTPException
 
 from fundforge.core.errors import ServiceError
 from fundforge.core.settings import STATIC_DIR
@@ -15,8 +15,22 @@ from .routes.workspace import ledgers, research, watchlist
 def create_app(*, initialize_database=True):
     static = STATIC_DIR
     app = Flask(__name__, static_folder=str(static), static_url_path="")
-    CORS(app, resources={r"^(?!/api/ledgers).*": {"origins": "*"}})
     app.teardown_appcontext(teardown_db)
+
+    @app.before_request
+    def check_write_origin():
+        if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
+            origin = request.headers.get("Origin")
+            if origin and origin != request.host_url.rstrip("/"):
+                return jsonify(error="仅允许同源写入"), 403
+
+    @app.errorhandler(HTTPException)
+    def http_error(error):
+        response = error.get_response()
+        if request.path.startswith("/api/"):
+            response.data = app.json.dumps({"error": error.description})
+            response.content_type = "application/json"
+        return response
 
     @app.errorhandler(ServiceError)
     def service_error(error):

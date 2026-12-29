@@ -7,9 +7,9 @@ from sqlalchemy.orm import Session
 
 from fundforge.analytics.risk import calculate_risk_metrics
 from fundforge.backtesting.service import run_backtest
+from fundforge.core.fund_codes import normalize_fund_code
 from fundforge.data.cache.snapshots import read_snapshot
 from fundforge.data.gateway import gateway
-from fundforge.funds.codes import _normalize_fund_code
 from fundforge.infrastructure.database.session import SessionLocal, init_db
 
 
@@ -40,7 +40,7 @@ class FundForge:
     @staticmethod
     def fund_estimate(code: str) -> dict:
         """Tiantian Fund intraday estimate and published unit NAV."""
-        return gateway.fund_estimate(_normalize_fund_code(code)) or {}
+        return gateway.fund_estimate(normalize_fund_code(code)) or {}
 
     def list_ledgers(self) -> dict:
         from fundforge.portfolio.ledgers import list_ledgers
@@ -94,7 +94,7 @@ class FundForge:
 
     def snapshot(self, fund_code: str, snapshot_id: str) -> dict:
         with self.sessions() as db:
-            return read_snapshot(db, _normalize_fund_code(fund_code), snapshot_id)
+            return read_snapshot(db, normalize_fund_code(fund_code), snapshot_id)
 
     def compare(self, fund_codes: Iterable[str], *, refresh: bool = False) -> dict:
         if isinstance(fund_codes, str):
@@ -102,7 +102,7 @@ class FundForge:
         with self.sessions() as db:
             return {
                 code: self.data.compare_data(db, code, refresh)
-                for code in dict.fromkeys(map(_normalize_fund_code, fund_codes))
+                for code in dict.fromkeys(map(normalize_fund_code, fund_codes))
             }
 
     def backtest(
@@ -122,7 +122,7 @@ class FundForge:
             return run_backtest(
                 db,
                 {
-                    'fund_code': _normalize_fund_code(fund_code),
+                    'fund_code': normalize_fund_code(fund_code),
                     'start_date': start_date,
                     'end_date': end_date,
                     'strategy_type': strategy_type,

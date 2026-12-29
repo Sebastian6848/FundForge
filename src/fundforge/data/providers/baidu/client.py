@@ -36,7 +36,7 @@ class MarketClient(BaseClient):
                     "https://gushitong.baidu.com/index/ab-000001",
                     headers={"user-agent": session.headers["user-agent"]},
                     timeout=10,
-                    verify=False,
+                    verify=True,
                 )
             except Exception:
                 pass

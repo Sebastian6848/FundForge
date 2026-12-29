@@ -15,7 +15,7 @@ def fetch(count):
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
         },
         timeout=8,
-        verify=False,
+        verify=True,
     )
     response.raise_for_status()
     text = response.text.strip()

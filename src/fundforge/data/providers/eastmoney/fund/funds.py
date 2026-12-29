@@ -1,4 +1,5 @@
 import json
+import logging
 import re
 from typing import Any, Dict, Union
 
@@ -7,6 +8,8 @@ import requests
 from fundforge.infrastructure.cache.fund_list import load_fund_types
 
 from .cleaner import FundDataCleaner
+
+logger = logging.getLogger(__name__)
 
 
 def fetch_estimate(fund_code, *, headers, timeout):
@@ -52,7 +55,7 @@ class FundAPI:
         try:
             return self.cleaner.clean_all_data(raw_data)
         except Exception as e:
-            print(f"Error cleaning data for {fund_code}: {e}")
+            logger.warning(f"Error cleaning data for {fund_code}: {e}")
             return None
 
     def _parse_js_value(self, js_content: str, start_pos: int) -> tuple:
@@ -168,7 +171,7 @@ class FundAPI:
                             data[var_name] = raw_value
 
         except Exception as e:
-            print(f"Error fetching detail for {fund_code}: {e}")
+            logger.warning(f"Error fetching detail for {fund_code}: {e}")
             return None
 
         # 2. 抓取实时估值数据 (可选，用于补充实时信息)
