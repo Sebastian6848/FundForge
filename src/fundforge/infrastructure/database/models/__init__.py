@@ -14,9 +14,10 @@ from .market import (
     FundIndustryTag,
     StockIndustry,
 )
-from .portfolio import FundWatchlist, FundWatchlistGroup
+from .portfolio import AssetLedger, FundWatchlist, FundWatchlistGroup
 
 __all__ = [
+    "AssetLedger",
     'Base',
     'FundBasicInfo',
     'FundTrend',

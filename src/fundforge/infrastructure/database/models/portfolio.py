@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import Column, DateTime, Integer, String
+from sqlalchemy import JSON, Column, DateTime, Integer, String
 
 from .base import Base
 
@@ -30,3 +30,12 @@ class FundWatchlist(Base):
     sort_order = Column(Integer, default=0)
     created_time = Column(DateTime, default=datetime.now)
     updated_time = Column(DateTime, default=datetime.now, onupdate=datetime.now)
+
+
+class AssetLedger(Base):
+    __tablename__ = "asset_ledger"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String(40), nullable=False, unique=True)
+    revision = Column(Integer, nullable=False)
+    positions = Column(JSON, nullable=False)

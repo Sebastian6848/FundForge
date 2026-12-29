@@ -45,15 +45,15 @@
 
             <button
               class="nav-item"
-              :class="{ active: viewMode === 'portfolio' }"
-              @click="navigateToMode('portfolio')"
-              title="估值与持仓"
+              :class="{ active: viewMode === 'assets' }"
+              @click="navigateToMode('assets')"
+              title="资产账本"
             >
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M21.21 15.89A10 10 0 1 1 8 2.83" />
                 <path d="M22 12A10 10 0 0 0 12 2v10z" />
               </svg>
-              <span v-show="!sidebarCollapsed">估值与持仓</span>
+              <span v-show="!sidebarCollapsed">资产账本</span>
             </button>
           </div>
 
@@ -165,9 +165,9 @@
 
           <div class="topbar-search">
             <InstrumentSearch
-              v-if="isStock || viewMode === 'dashboard'"
+              v-if="isStock || ['dashboard', 'assets'].includes(viewMode)"
               :key="viewMode"
-              :include-funds="viewMode === 'dashboard'"
+              :include-funds="!isStock"
               @fund-selected="handleHeaderSearch"
             />
             <FundSearch v-else @fund-selected="handleHeaderSearch" :compact="true" />

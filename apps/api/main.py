@@ -9,13 +9,13 @@ from .dependencies import teardown_db
 from .routes import system
 from .routes.analysis import backtesting
 from .routes.instruments import funds, market, overview
-from .routes.workspace import research, watchlist
+from .routes.workspace import ledgers, research, watchlist
 
 
 def create_app(*, initialize_database=True):
     static = STATIC_DIR
     app = Flask(__name__, static_folder=str(static), static_url_path="")
-    CORS(app)
+    CORS(app, resources={r"^(?!/api/ledgers).*": {"origins": "*"}})
     app.teardown_appcontext(teardown_db)
 
     @app.errorhandler(ServiceError)
@@ -30,6 +30,7 @@ def create_app(*, initialize_database=True):
         watchlist.bp,
         backtesting.bp,
         research.bp,
+        ledgers.bp,
     ):
         app.register_blueprint(blueprint)
 

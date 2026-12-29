@@ -11,22 +11,22 @@
         ref="input" class="search-input"
         v-model="query"
         role="combobox"
-        :aria-label="includeFunds ? '搜索基金和股票' : '搜索股票'"
-        aria-controls="stock-options"
-        :aria-expanded="open"
-        :aria-activedescendant="open && items.length ? 'stock-' + active : undefined"
+        :aria-label="picker ? pickerName : includeFunds ? '搜索基金和股票' : '搜索股票'"
+        :aria-controls="id"
+        :aria-expanded="expanded"
+        :aria-activedescendant="open && items.length ? id + '-' + active : undefined"
         maxlength="64"
-        :placeholder="includeFunds ? '搜索基金、股票名称或代码' : '搜索股票名称、拼音或代码'"
+        :placeholder="picker ? '输入' + pickerName + '或代码' : includeFunds ? '搜索基金、股票名称或代码' : '搜索股票名称、拼音或代码'"
         autocomplete="off"
         @focus="open = true"
         @keydown.down.prevent="move(1)"
         @keydown.up.prevent="move(-1)"
         @keydown.esc="input.blur()"
-        @keydown.enter="!$event.isComposing && submit()"
+        @keydown.enter.prevent="!$event.isComposing && submit()"
       />
-      <button type="button" class="search-btn" @mousedown.prevent @click="search">搜索</button>
+      <button v-if="!picker" type="button" class="search-btn" @mousedown.prevent @click="search">搜索</button>
     </div>
-    <div v-if="open" id="stock-options" class="search-results" role="listbox">
+    <div v-if="expanded" :id="id" class="search-results" role="listbox">
       <p v-if="!term">{{ includeFunds ? '输入名称、拼音或代码搜索基金和股票' : '跨市场速查' }}</p>
       <p v-else-if="pending">正在搜索…</p>
       <p v-else-if="failed.length">{{ failed.join('、') }}搜索暂时不可用，请重试</p>
@@ -34,7 +34,7 @@
       <p v-if="ambiguous">请选择基金或股票，使用方向键切换后按回车</p>
       <button
         v-for="(row, i) in items"
-        :id="'stock-' + i"
+        :id="id + '-' + i"
         :key="row.CODE || row.symbol"
         type="button"
         role="option" class="search-item"
@@ -56,8 +56,10 @@ import { useRouter } from 'vue-router'
 import { displayCode, searchStocks } from '../../features/stocks/api'
 import { fundAPI } from '../../features/funds/api'
 
-const props = defineProps({ includeFunds: Boolean })
-const emit = defineEmits(['fund-selected'])
+const props = defineProps({ includeFunds: Boolean, picker: String })
+const id = props.picker ? 'ledger-options' : 'stock-options'
+const pickerName = computed(() => props.picker === 'fund' ? '基金名称' : '股票名称')
+const emit = defineEmits(['fund-selected', 'pick'])
 
 const router = useRouter()
 const input = ref()
@@ -65,6 +67,7 @@ const query = ref('')
 const term = computed(() => query.value.trim())
 const active = ref(0)
 const open = ref(false)
+const expanded = computed(() => open.value && (!props.picker || !!term.value))
 const pending = ref(0)
 const failed = ref([])
 const funds = ref([])
@@ -104,6 +107,9 @@ const stocks = computed(() => {
   return matches.value
 })
 const items = computed(() => {
+  if (props.picker === 'fund') return funds.value
+  if (props.picker === 'stock') return matches.value.filter(row =>
+    /^(?:(?:60|68|00|30)\d{4}|[48]\d{5}|920\d{3})\.(SH|SZ|BJ)$/.test(displayCode(row.symbol)))
   if (!props.includeFunds) return stocks.value
   if (stocks.value.some(row => displayCode(row.symbol) === term.value.toUpperCase())) {
     return [...stocks.value, ...funds.value]
@@ -143,8 +149,8 @@ watch(term, (q, _, cleanup) => {
     }
   }
   const timer = setTimeout(() => {
-    load('股票', searchStocks, matches)
-    if (props.includeFunds) load('基金', fundAPI.searchFunds, funds)
+    if (props.picker !== 'fund') load('股票', searchStocks, matches)
+    if (props.includeFunds || props.picker === 'fund') load('基金', fundAPI.searchFunds, funds)
   }, 250)
   cleanup(() => {
     clearTimeout(timer)
@@ -156,7 +162,7 @@ function search() {
   if (term.value) submit()
 }
 function submit() {
-  if (pending.value && (props.includeFunds || !/[0-9.]/.test(term.value))) submitted = true
+  if (pending.value && (props.picker || props.includeFunds || !/[0-9.]/.test(term.value))) submitted = true
   else if (props.includeFunds && /^\d{6}$/.test(term.value) &&
     funds.value.length && stocks.value.length && !chosen.value) {
     submitted = false
@@ -168,7 +174,7 @@ function move(delta) {
   chosen.value = true
   submitted = false
   active.value = (active.value + delta + items.value.length) % items.value.length
-  nextTick(() => document.getElementById('stock-' + active.value)?.scrollIntoView({ block: 'nearest' }))
+  nextTick(() => document.getElementById(id + '-' + active.value)?.scrollIntoView({ block: 'nearest' }))
 }
 function blur(event) {
   if (!event.currentTarget.contains(event.relatedTarget)) {
@@ -178,7 +184,8 @@ function blur(event) {
 }
 function select(row) {
   if (!row) return
-  if (row.CODE) emit('fund-selected', row)
+  if (props.picker) emit('pick', { name: row.NAME || row.name, code: row.CODE || displayCode(row.symbol).slice(0, 6) })
+  else if (row.CODE) emit('fund-selected', row)
   else router.push({ name: 'stock', params: { code: displayCode(row.symbol) } })
   query.value = ''
   open.value = false

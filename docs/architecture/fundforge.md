@@ -129,6 +129,12 @@ Python、MCP 使用同名能力。HTTP 使用 `GET /api/stock/<code>/<路径>`�
 - 同花顺、东方财富、新浪、巨潮、集思录按实际站点区分。天天基金、基金移动接口和 AKShare 东财封装共用东财上游，数据桥是传输层。多条请求路径无法消除同一上游的故障。`public_funds.get` 使用有界进程缓存，连续三次连接失败、403、429 或服务端错误后对该主机冷却 60 秒。
 - 对照了[天天基金详情](https://fund.eastmoney.com/110022.html)、[laicai 的持仓解析](https://github.com/SnowWarri0r/laicai/blob/d63e786/services/fund_holdings.py)、[real-time-fund 的移动端持仓和新浪估值](https://github.com/hzm0321/real-time-fund/blob/1a02c83/app/api/fund.js)与 [daily_stock_analysis 的失败冷却](https://github.com/ZhuLinsen/daily_stock_analysis/blob/80f0582/data_provider/efinance_fetcher.py)。
 
+### 本地资产账本
+
+同源 `GET /api/ledgers` 对应 `FundForge.list_ledgers()`。用 `POST /api/ledgers` 提交 `name` 和完整的 `positions` 数组。每行含 `kind`、`name`、`units`，基金和 A 股分别用 `fund`、`stock`，另填六位字符串 `code` 与单位成本 `cost`。现金用 `cash`，数量为人民币余额。修改时携带 `id` 和 `revision`，版本冲突返回 409。SDK 和 MCP 的 `save_ledger` 使用 `ledger_id` 指定已有账本。持仓以整本快照存入 SQLite，不会执行交易。
+
+`GET /api/ledgers/<id>?penetrate=1` 对应 `analyze_ledger(ledger_id, penetrate=True)`。市值按数量乘单价计算，股票使用行情价，返回相对昨收的日涨跌幅 `change_pct`（百分点，缺失时不显示数值），基金优先使用日期晚于净值日的估算，再取公布净值。缺少报价标记成本代替。敞口按股票代码合并，金额为直接持股市值加各基金市值乘以披露比例，分母为包含现金的总资产。报告期和披露来源逐只保留，无法识别的部分不分配。
+
 ### MCP 和自动化
 
 Agent、其他 Python 项目和定时任务直接调用上述接口。MCP 客户端以仓库为工作目录启动 `uv run --frozen --extra mcp fundforge-mcp`。其他工作目录可用以下客户端配置，替换为实际仓库路径。
