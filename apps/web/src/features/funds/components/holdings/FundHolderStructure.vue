@@ -43,6 +43,7 @@
 </template>
 
 <script>
+import { escapeHtml } from '../../../../shared/content'
 import { ref, computed } from 'vue'
 import UiCard from '../../../../shared/components/UiCard.vue'
 import SegmentedControl from '../../../../shared/components/SegmentedControl.vue'
@@ -127,7 +128,7 @@ export default {
             params.forEach(item => {
               const val = item.value == null ? '--' : `${Number(item.value).toFixed(2)}%`
               html += `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
-                <span>${item.marker} ${item.seriesName}</span>
+                <span>${item.marker} ${escapeHtml(item.seriesName)}</span>
                 <strong>${val}</strong>
               </div>`
             })

@@ -1,3 +1,5 @@
+import { getDateText, tradingDate } from '../../shared/dates.js'
+
 // Old backups stored the published NAV as "cost" and tracked profit separately.
 export function restoreHoldings(snapshot) {
   const result = {}
@@ -36,31 +38,25 @@ export function holdingReturn(profit, cost) {
   return cost > 0 ? profit / cost * 100 : null
 }
 
-export const getDateText = (value) => {
-  if (!value) return ''
-  const text = String(value)
-  const matched = text.match(/(\d{4})[-/](\d{1,2})[-/](\d{1,2})/)
-  if (matched) {
-    return `${matched[1]}-${String(matched[2]).padStart(2, '0')}-${String(matched[3]).padStart(2, '0')}`
-  }
-  return ''
-}
-
-export function publishedNav(detail) {
-  const realtime = detail?.realtime_estimate || {}
-  const trend = Array.isArray(detail?.net_worth_trend) ? detail.net_worth_trend : []
-  const trendNavPoints = trend
+export function navSeries(trend) {
+  return trend
     .map(item => {
       const nav = Number(item?.net_worth ?? item?.y ?? item?.value)
       let date = item?.date ? String(item.date).slice(0, 10) : ''
       if (!date && item?.x) {
         const ts = Number(item.x)
-        if (Number.isFinite(ts)) date = new Date(ts).toISOString().slice(0, 10)
+        if (Number.isFinite(ts)) date = tradingDate(new Date(ts))
       }
       return Number.isFinite(nav) && nav > 0 && date ? { date, nav } : null
     })
     .filter(Boolean)
     .sort((a, b) => a.date.localeCompare(b.date))
+}
+
+export function publishedNav(detail) {
+  const realtime = detail?.realtime_estimate || {}
+  const trend = Array.isArray(detail?.net_worth_trend) ? detail.net_worth_trend : []
+  const trendNavPoints = navSeries(trend)
   const latestTrendNav = trendNavPoints[trendNavPoints.length - 1]
   const realtimeNavDate = getDateText(realtime.net_worth_date)
   const latestOfficialNav = latestTrendNav && (!realtimeNavDate || latestTrendNav.date >= realtimeNavDate)

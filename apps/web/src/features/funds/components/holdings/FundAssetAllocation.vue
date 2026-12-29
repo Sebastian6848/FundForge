@@ -42,6 +42,7 @@
 </template>
 
 <script>
+import { escapeHtml } from '../../../../shared/content'
 import { ref, computed } from 'vue'
 import UiCard from '../../../../shared/components/UiCard.vue'
 import SegmentedControl from '../../../../shared/components/SegmentedControl.vue'
@@ -185,7 +186,7 @@ export default {
             params.forEach(item => {
               const unit = item.seriesName === '净资产' ? '亿' : '%'
               html += `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
-                <span>${item.marker} ${item.seriesName}</span>
+                <span>${item.marker} ${escapeHtml(item.seriesName)}</span>
                 <strong>${item.value == null ? '—' : item.value + unit}</strong>
               </div>`
             })

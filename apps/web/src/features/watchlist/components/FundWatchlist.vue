@@ -3,7 +3,7 @@
     <!-- 对比模式切换按钮 -->
     <div v-if="showCompareToggle" class="compare-toggle-bar">
       <button
-        class="btn-compare-toggle lg-interactive"
+        class="btn-compare-toggle"
         :class="{ active: compareMode }"
         @click="$emit('toggle-compare')"
       >
@@ -193,6 +193,8 @@
 </template>
 
 <script>
+import { storeToRefs } from 'pinia'
+import { useWatchlist } from '../store'
 import { ref, computed, onMounted, onUnmounted, nextTick, toRef } from 'vue'
 import { watchlistAPI } from '../api'
 import FundListItems from './FundListItems.vue'
@@ -208,15 +210,13 @@ export default {
   },
   emits: ['view-fund', 'add-to-compare', 'toggle-compare', 'add-to-realtime'],
   setup(props, { emit }) {
-    const watchlist = ref([])
-    const groups = ref([])
-    const loading = ref(false)
+    const store = useWatchlist()
+    const { watchlist, groups, loading, expandedGroups, lastEstimateUpdate, isRefreshingEstimates } = storeToRefs(store)
+    const { loadWatchlist, refreshEstimates } = store
     const editMode = ref(false)
     const selectedFunds = ref([])
     const draggingIndex = ref(null)
     const dragOverIndex = ref(null)
-    const expandedGroups = ref([null])
-    const isInitialLoad = ref(true)
 
     // 分组弹窗
     const showGroupModal = ref(false)
@@ -226,20 +226,7 @@ export default {
 
     // 估值刷新相关
     const estimateRefreshTimer = ref(null)
-    const lastEstimateUpdate = ref(null)
-    const isRefreshingEstimates = ref(false)
     const ESTIMATE_REFRESH_INTERVAL = 3 * 60 * 1000  // 3分钟刷新一次估值
-
-    // 日期字符串规范化比较（处理 "2026-6-21" vs "2026-06-22" 这类零填充差异）
-    const _compareDateStr = (val) => {
-      if (!val) return ''
-      const s = String(val)
-      const m = s.match(/(\d{4})[-/](\d{1,2})[-/](\d{1,2})/)
-      if (m) {
-        return `${m[1]}-${String(m[2]).padStart(2, '0')}-${String(m[3]).padStart(2, '0')}`
-      }
-      return s
-    }
 
     // 计算属性
     const totalCount = computed(() => watchlist.value.length)
@@ -254,78 +241,6 @@ export default {
 
     const isGroupExpanded = (groupId) => {
       return expandedGroups.value.includes(groupId)
-    }
-
-    // 加载数据
-    const loadWatchlist = async () => {
-      loading.value = true
-      try {
-        const response = await watchlistAPI.getWatchlist()
-        watchlist.value = response.data.data || []
-        groups.value = response.data.groups || []
-        // 仅首次加载时展开所有分组，后续刷新保持用户的折叠状态
-        if (isInitialLoad.value) {
-          expandedGroups.value = [null, ...groups.value.map(g => g.id)]
-          isInitialLoad.value = false
-        } else {
-          // 移除已删除分组的展开状态，添加新分组到展开列表
-          const validGroupIds = new Set([null, ...groups.value.map(g => g.id)])
-          expandedGroups.value = expandedGroups.value.filter(id => validGroupIds.has(id))
-        }
-      } catch (error) {
-        console.error('加载自选列表失败:', error)
-      } finally {
-        loading.value = false
-      }
-    }
-
-    const refreshWatchlist = () => loadWatchlist()
-
-    // 刷新估值数据（只更新估值，不重新加载整个列表）
-    const refreshEstimates = async () => {
-      if (isRefreshingEstimates.value || watchlist.value.length === 0) return
-
-      isRefreshingEstimates.value = true
-      try {
-        const response = await watchlistAPI.refreshEstimates()
-        // 先重新加载整个列表（后端 refresh-estimates 已提交最新估值到数据库）
-        await loadWatchlist()
-        // 再用 refresh-estimates 的直接返回值补充可能遗漏的字段
-        if (response.data && response.data.data) {
-          const estimateMap = {}
-          response.data.data.forEach(item => {
-            estimateMap[item.fund_code] = item
-          })
-
-          watchlist.value.forEach(fund => {
-            const newEstimate = estimateMap[fund.fund_code]
-            if (newEstimate) {
-              // 只在数据库返回缺失时用直接返回值补全
-              if (!fund.estimate_value && newEstimate.estimate_value) {
-                fund.estimate_value = newEstimate.estimate_value
-              }
-              if (!fund.estimate_change && newEstimate.estimate_change) {
-                fund.estimate_change = newEstimate.estimate_change
-              }
-              if (!fund.estimate_time && newEstimate.estimate_time) {
-                fund.estimate_time = newEstimate.estimate_time
-              }
-              if (!fund.net_worth && newEstimate.net_worth) {
-                fund.net_worth = newEstimate.net_worth
-                fund.net_worth_date = newEstimate.net_worth_date
-              } else if (newEstimate.net_worth_date && fund.net_worth_date && _compareDateStr(newEstimate.net_worth_date) > _compareDateStr(fund.net_worth_date)) {
-                fund.net_worth = newEstimate.net_worth
-                fund.net_worth_date = newEstimate.net_worth_date
-              }
-            }
-          })
-        }
-        lastEstimateUpdate.value = new Date().toLocaleTimeString()
-      } catch (error) {
-        console.error('刷新估值失败:', error)
-      } finally {
-        isRefreshingEstimates.value = false
-      }
     }
 
     // 启动估值自动刷新定时器
@@ -578,18 +493,15 @@ export default {
       }
     }
 
+    let disposed = false
     onMounted(async () => {
       await loadWatchlist()
-      // 启动估值自动刷新
-      startEstimateRefreshTimer()
-      // 监听自选变更事件（来自 FundBasicInfo 的添加/移除操作），实时刷新列表
-      window.addEventListener('watchlist-updated', refreshWatchlist)
+      if (!disposed) startEstimateRefreshTimer()
     })
 
     onUnmounted(() => {
-      // 组件卸载时停止定时器并移除事件监听
+      disposed = true
       stopEstimateRefreshTimer()
-      window.removeEventListener('watchlist-updated', refreshWatchlist)
     })
 
     return {
@@ -613,7 +525,6 @@ export default {
       compareMode: toRef(props, 'compareMode'),
       compareFunds: toRef(props, 'compareFunds'),
       loadWatchlist,
-      refreshWatchlist,
       refreshEstimates,
       toggleGroup,
       enterEditMode,
@@ -797,13 +708,6 @@ export default {
   border-color: transparent;
 }
 .btn-primary:hover:not(:disabled) { background: var(--accent-navy-hover); color: var(--text-inverse); }
-
-/* 旋转动画 */
-.rotating {
-  display: block;
-  transform-origin: center;
-  animation: spin 1s linear infinite;
-}
 
 /* 估值更新提示 */
 .estimate-update-hint {

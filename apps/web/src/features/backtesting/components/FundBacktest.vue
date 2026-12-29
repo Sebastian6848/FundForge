@@ -473,51 +473,35 @@
 <script>
 import { ref, computed, watch, onMounted, onUnmounted, nextTick, h } from 'vue'
 import * as echarts from '../../../shared/charts'
+import { strategyCards, defaultForm, buildParams } from '../strategies'
+import { tradingDate } from '../../../shared/dates'
 import { backtestAPI } from '../api'
 import FundSearch from '../../funds/components/FundSearch.vue'
 import { baseAxisLabel, baseLegend, baseSplitLine, baseTooltip, getChartPalette, useIsDark } from '../../../shared/chartTheme'
 
-const MoneyField = {
-  props: ['modelValue', 'label', 'disabled'],
-  emits: ['update:modelValue'],
-  render() {
-    return h('label', { class: 'field' }, [
-      h('span', this.label),
-      h('div', { class: 'input-unit' }, [
-        h('input', {
-          type: 'number',
-          min: '0',
-          step: '100',
-          value: this.modelValue,
-          disabled: this.disabled,
-          onInput: event => this.$emit('update:modelValue', Number(event.target.value))
-        }),
-        h('b', '元')
+function numericField(unit, step) {
+  return {
+    props: ['modelValue', 'label', 'disabled'],
+    emits: ['update:modelValue'],
+    render() {
+      return h('label', { class: 'field' }, [
+        h('span', this.label),
+        h('div', { class: 'input-unit' }, [
+          h('input', {
+            type: 'number', min: '0', step,
+            value: this.modelValue,
+            disabled: this.disabled,
+            onInput: event => this.$emit('update:modelValue', event.target.value === '' ? '' : event.target.valueAsNumber)
+          }),
+          h('b', unit)
+        ])
       ])
-    ])
+    }
   }
 }
 
-const PercentField = {
-  props: ['modelValue', 'label', 'disabled'],
-  emits: ['update:modelValue'],
-  render() {
-    return h('label', { class: 'field' }, [
-      h('span', this.label),
-      h('div', { class: 'input-unit' }, [
-        h('input', {
-          type: 'number',
-          min: '0',
-          step: '0.1',
-          value: this.modelValue,
-          disabled: this.disabled,
-          onInput: event => this.$emit('update:modelValue', Number(event.target.value))
-        }),
-        h('b', '%')
-      ])
-    ])
-  }
-}
+const MoneyField = numericField('元', '100')
+const PercentField = numericField('%', '0.1')
 
 export default {
   name: 'FundBacktest',
@@ -529,9 +513,9 @@ export default {
     }
   },
   setup(props) {
-    const today = new Date().toISOString().slice(0, 10)
+    const today = tradingDate()
     const isDark = useIsDark()
-    const threeYearsAgo = new Date(Date.now() - 3 * 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
+    const threeYearsAgo = tradingDate(new Date(Date.now() - 3 * 365 * 24 * 60 * 60 * 1000))
     const currentFundCode = ref(props.fundCode || '')
     const currentFundName = ref('')
     const selectedStrategy = ref('target_profit_plan')
@@ -544,26 +528,11 @@ export default {
     const pageSize = 30
     let chartInstance = null
 
-    const strategyCards = [
-      { key: 'target_profit_plan', name: '定盈计划回测', icon: '盈', desc: '跌时吸筹、涨到目标落袋，支持手工、小鱼和大鱼计划。' },
-      { key: 'fixed_amount', name: '定额计划回测', icon: '￥', desc: '按固定金额和周期持续买入。' },
-      { key: 'double_down', name: '翻倍定投回测', icon: '◎', desc: '按年度资金计划低位定投，达成目标后可等待回落再止盈。' },
-      { key: 'grid', name: '网格计划回测', icon: '#', desc: '跌破网格买入，反弹达到阈值卖出。' },
-      { key: 'ma_timing', name: '均线定投回测', icon: 'MA', desc: '根据 MA10/MA20/MA60 判断加仓和减仓。' },
-      { key: 'trend_timing', name: '趋势定投回测', icon: '↗', desc: '根据近 N 日趋势强弱调整买卖。' },
-      { key: 'rocket_plan', name: '火箭计划回测', icon: '↑', desc: '回撤越深，买入金额按档位加速。' },
-      { key: 'trend_drawdown', name: '趋势回撤策略', icon: '↘', desc: '结合趋势、均线和回撤做确定性风控。' },
-      { key: 'two_eight_rotation', name: '二八轮动回测', icon: '2/8', desc: '强趋势提高仓位，弱趋势切换防守。' },
-      { key: 'dynamic_balance', name: '动态平衡回测', icon: '≈', desc: '按目标仓位自动买入或卖出再平衡。' },
-      { key: 'buy_hold', name: '收益对比', icon: 'PK', desc: '买入持有基准，用于和主动策略做对比。' },
-      { key: 'kpi_analysis', name: 'KPI分析', icon: 'KPI', desc: '按回测指标生成收益、回撤、利用率评估。' },
-      { key: 'download', name: '下载', icon: '▦', desc: '导出当前回测的交易记录 CSV。' }
-    ]
 
     const activeStrategy = computed(() => strategyCards.find(item => item.key === selectedStrategy.value))
     const targetPlanAuto = computed(() => form.value.targetPlanType === 'auto_small' || form.value.targetPlanType === 'auto_big')
 
-    const form = ref(defaultForm())
+    const form = ref(defaultForm(threeYearsAgo, today))
 
     watch(() => props.fundCode, code => {
       if (code) currentFundCode.value = code
@@ -614,61 +583,6 @@ export default {
       return Math.ceil(trades.length / pageSize)
     })
 
-    function defaultForm() {
-      return {
-        capital: 10000,
-        startDate: threeYearsAgo,
-        endDate: today,
-        feeRate: 0.15,
-        frequency: 'monthly',
-        monthDay: 1,
-        weekday: 0,
-        amount: 1000,
-        initialAmount: 0,
-        baseAmount: 1000,
-        dropTriggerPercent: 3,
-        multiplier: 2,
-        maxMultiplier: 4,
-        doubleAnnualCapital: 12000,
-        doubleMinIntervalDays: 12,
-        doubleFutureYears: 2,
-        doubleTargetType: 'double',
-        doubleTargetPercent: 20,
-        doubleSellDrawdownPercent: 0,
-        doubleDynamicDrawdown: false,
-        gridStepPercent: 3,
-        sellProfitPercent: 5,
-        maxConsecutiveSell: 2,
-        maDays: 20,
-        belowMaFactor: 1.5,
-        aboveMaSellPercent: 20,
-        lookbackDays: 20,
-        trendThresholdPercent: 2,
-        downtrendThresholdPercent: 2,
-        downtrendSellPercent: 15,
-        boostFactor: 1,
-        dipTriggerPercent: 4,
-        dipFactor: 1.6,
-        riskOffSellPercent: 12,
-        targetFundPercent: 60,
-        rebalanceThresholdPercent: 5,
-        balanceFrequency: 'monthly',
-        strongTargetPercent: 80,
-        weakTargetPercent: 20,
-        switchThresholdPercent: 1.5,
-        buyHoldAmount: 10000,
-        targetPlanType: 'manual',
-        profitTargetPercent: 10,
-        buyDropPercent: 3,
-        targetBuyAmount: 1000,
-        buyIncreasePercent: 10,
-        lastBuyRiseSellPercent: 6,
-        targetMaxConsecutiveSell: 2,
-        startRule: 'immediate',
-        startPrice: 1,
-        minTradeIntervalDays: 5
-      }
-    }
 
     function applyTargetPlanPreset() {
       if (form.value.targetPlanType === 'auto_small') {
@@ -718,141 +632,10 @@ export default {
     }
 
     function resetParams() {
-      form.value = defaultForm()
+      form.value = defaultForm(threeYearsAgo, today)
       result.value = null
       error.value = ''
       currentPage.value = 1
-    }
-
-    function buildParams() {
-      const f = form.value
-      if (selectedStrategy.value === 'target_profit_plan') {
-        return {
-          plan_type: f.targetPlanType,
-          profit_target_percent: f.profitTargetPercent,
-          buy_drop_percent: f.buyDropPercent,
-          buy_amount: f.targetBuyAmount,
-          buy_increase_percent: f.buyIncreasePercent,
-          last_buy_rise_sell_percent: f.lastBuyRiseSellPercent,
-          max_consecutive_sell: f.targetMaxConsecutiveSell,
-          start_rule: f.startRule,
-          start_price: f.startPrice,
-          min_trade_interval_days: f.minTradeIntervalDays
-        }
-      }
-      if (selectedStrategy.value === 'fixed_amount') {
-        return {
-          frequency: f.frequency,
-          investment_type: f.frequency,
-          investment_day: f.frequency === 'weekly' ? f.weekday : f.monthDay,
-          weekday: f.weekday,
-          month_day: f.monthDay,
-          amount: f.amount,
-          initial_amount: f.initialAmount
-        }
-      }
-      if (selectedStrategy.value === 'double_down') {
-        return {
-          annual_plan_capital: f.doubleAnnualCapital,
-          min_trade_interval_days: Math.max(Number(f.doubleMinIntervalDays) || 12, 6),
-          future_years: Math.max(Number(f.doubleFutureYears) || 0, 0),
-          target_type: f.doubleTargetType,
-          target_percent: f.doubleTargetPercent,
-          sell_drawdown_percent: f.doubleSellDrawdownPercent,
-          dynamic_drawdown: f.doubleDynamicDrawdown,
-          multiplier: 2,
-          max_multiplier: 2,
-          drop_step_percent: 5,
-          opportunity_drawdown_percent: 12,
-          initial_low_band_percent: 8,
-          lot_take_profit_percent: 10,
-          restart_after_sell_drop_percent: 3
-        }
-      }
-      if (selectedStrategy.value === 'grid') {
-        return {
-          base_amount: f.baseAmount,
-          grid_step_percent: f.gridStepPercent,
-          sell_profit_percent: f.sellProfitPercent,
-          max_consecutive_sell: f.maxConsecutiveSell,
-          start_condition: 'immediate'
-        }
-      }
-      if (selectedStrategy.value === 'ma_timing') {
-        return {
-          frequency: 'weekly',
-          ma_days: f.maDays,
-          base_amount: f.baseAmount,
-          below_ma_factor: f.belowMaFactor,
-          above_ma_sell_percent: f.aboveMaSellPercent
-        }
-      }
-      if (selectedStrategy.value === 'trend_timing') {
-        return {
-          frequency: 'weekly',
-          base_amount: f.baseAmount,
-          lookback_days: f.lookbackDays,
-          trend_threshold_percent: f.trendThresholdPercent,
-          downtrend_threshold_percent: f.downtrendThresholdPercent,
-          downtrend_sell_percent: f.downtrendSellPercent
-        }
-      }
-      if (selectedStrategy.value === 'rocket_plan') {
-        return {
-          frequency: 'weekly',
-          base_amount: f.baseAmount,
-          drop_trigger_percent: f.dropTriggerPercent,
-          boost_factor: f.boostFactor,
-          max_multiplier: f.maxMultiplier
-        }
-      }
-      if (selectedStrategy.value === 'trend_drawdown') {
-        return {
-          frequency: 'weekly',
-          base_amount: f.baseAmount,
-          lookback_days: f.lookbackDays,
-          dip_trigger_percent: f.dipTriggerPercent,
-          dip_factor: f.dipFactor,
-          risk_off_sell_percent: f.riskOffSellPercent
-        }
-      }
-      if (selectedStrategy.value === 'dynamic_balance') {
-        return {
-          frequency: f.balanceFrequency,
-          target_fund_percent: f.targetFundPercent,
-          rebalance_threshold_percent: f.rebalanceThresholdPercent
-        }
-      }
-      if (selectedStrategy.value === 'two_eight_rotation') {
-        return {
-          frequency: 'weekly',
-          lookback_days: f.lookbackDays,
-          strong_target_percent: f.strongTargetPercent,
-          weak_target_percent: f.weakTargetPercent,
-          switch_threshold_percent: f.switchThresholdPercent
-        }
-      }
-      if (selectedStrategy.value === 'buy_hold') {
-        return {
-          amount: f.buyHoldAmount || f.capital
-        }
-      }
-      if (selectedStrategy.value === 'kpi_analysis') {
-        return {
-          frequency: f.frequency,
-          amount: f.amount,
-          month_day: f.monthDay,
-          weekday: f.weekday
-        }
-      }
-      return {
-        frequency: 'weekly',
-        base_amount: f.baseAmount,
-        lookback_days: f.lookbackDays,
-        trend_threshold_percent: f.trendThresholdPercent,
-        downtrend_threshold_percent: f.downtrendThresholdPercent,
-        downtrend_sell_percent: f.downtrendSellPercent
-      }
     }
 
     function exportTrades() {
@@ -889,7 +672,14 @@ export default {
       error.value = ''
     }
 
+    let runId = 0
+    watch([selectedStrategy, currentFundCode, form], () => {
+      runId++
+      loading.value = false
+    }, { deep: true, flush: 'sync' })
+
     async function runBacktest() {
+      const id = ++runId
       if (!currentFundCode.value) {
         error.value = '请先为当前回测方式选择基金'
         return
@@ -912,14 +702,15 @@ export default {
           start_date: form.value.startDate,
           end_date: form.value.endDate,
           capital: requestCapital,
-          fee_rate: selectedStrategy.value === 'double_down' ? 0 : form.value.feeRate,
-          params: buildParams()
+          fee_rate: ['double_down', 'target_profit_plan'].includes(selectedStrategy.value) ? 0 : form.value.feeRate,
+          params: buildParams(selectedStrategy.value, form.value)
         })
-        result.value = response.data
+        if (id === runId) result.value = response.data
       } catch (err) {
+        if (id !== runId) return
         error.value = err.response?.data?.error || err.response?.data?.message || '回测失败，请稍后重试'
       } finally {
-        loading.value = false
+        if (id === runId) loading.value = false
       }
     }
 
@@ -1072,6 +863,7 @@ export default {
     })
 
     onUnmounted(() => {
+      runId++
       window.removeEventListener('resize', resizeChart)
       if (chartInstance) chartInstance.dispose()
     })
@@ -1116,309 +908,4 @@ export default {
 }
 </script>
 
-<style scoped>
-.fund-backtest {
-  background: transparent;
-  border-radius: var(--radius-xl);
-  padding: 0;
-  color: var(--text-primary);
-}
-
-.page-title,
-.panel-head,
-.selected-fund,
-.section-head,
-.action-row,
-.pagination {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.page-title {
-  padding: 18px 20px;
-  border-radius: var(--radius-lg);
-  background: var(--bg-surface);
-  border: 1px solid var(--border-default);
-  box-shadow: var(--shadow-card);
-  color: var(--text-primary);
-}
-
-.page-title h2 { margin: 0; color: var(--text-primary); font-size: 21px; font-weight: 700; }
-.page-title p, .panel-head p { margin: 4px 0 0; color: var(--text-secondary); font-size: 13px; }
-
-.flow-steps { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
-.flow-steps span {
-  padding: 6px 12px;
-  border-radius: var(--radius-pill);
-  background: var(--glass-bg-subtle);
-  border: 1px solid var(--glass-border-subtle);
-  color: var(--text-secondary);
-  font-size: 12px;
-  font-weight: 600;
-}
-.flow-steps span.active {
-  background: var(--accent-navy);
-  border-color: transparent;
-  color: var(--text-inverse);
-}
-
-.fund-picker,
-.selected-fund,
-.strategy-section,
-.chart-panel,
-.stats-panel,
-.trades-panel,
-.params-panel {
-  background: var(--bg-surface);
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-card);
-}
-
-.fund-picker { margin-top: 16px; padding: 18px 20px; }
-.picker-copy { margin-bottom: 14px; }
-.picker-copy h3, .section-head h3 { margin: 0; color: var(--text-primary); font-size: 16px; font-weight: 700; }
-.picker-copy p, .section-head p { margin: 4px 0 0; color: var(--text-secondary); font-size: 12.5px; }
-
-.step-kicker,
-.strategy-count {
-  display: inline-flex;
-  align-items: center;
-  width: fit-content;
-  padding: 2px 10px;
-  margin-bottom: 8px;
-  border-radius: var(--radius-pill);
-  background: var(--accent-primary-soft);
-  color: var(--accent-primary);
-  font-size: 11.5px;
-  font-weight: 700;
-}
-
-.selected-fund { margin-top: 16px; padding: 13px 18px; }
-.selected-fund div { display: flex; align-items: center; gap: 10px; min-width: 0; flex-wrap: wrap; }
-.selected-fund span { color: var(--text-secondary); }
-.selected-fund strong { color: var(--accent-primary); font-variant-numeric: tabular-nums; }
-.selected-fund em { color: var(--text-primary); font-style: normal; font-weight: 600; }
-
-.strategy-section { margin-top: 16px; padding: 18px 20px; }
-.strategy-board { display: grid; grid-template-columns: repeat(5, minmax(150px, 1fr)); gap: 10px; margin-top: 14px; }
-
-.strategy-card {
-  position: relative;
-  min-height: 104px;
-  border: 1px solid var(--glass-border-subtle);
-  border-radius: var(--radius-md);
-  background: var(--glass-bg-subtle);
-  cursor: pointer;
-  color: var(--text-primary);
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: flex-start;
-  gap: 7px;
-  padding: 13px;
-  text-align: left;
-  transition: all 0.2s ease;
-}
-
-.strategy-card:hover:not(.disabled),
-.strategy-card.active {
-  border-color: var(--accent-border);
-  background: var(--bg-active);
-}
-
-.strategy-card.disabled { color: var(--text-tertiary); cursor: not-allowed; opacity: 0.6; }
-
-.strategy-icon {
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  display: grid;
-  place-items: center;
-  color: var(--accent-primary);
-  background: var(--accent-primary-soft);
-  font-weight: 800;
-  font-size: 13px;
-}
-
-.strategy-name { font-size: 13.5px; font-weight: 700; color: var(--text-primary); }
-.strategy-desc { color: var(--text-secondary); font-size: 11.5px; line-height: 1.45; }
-
-.workbench { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; margin-top: 16px; }
-.result-pane { min-width: 0; }
-.chart-panel { position: relative; padding: 18px 20px; }
-.panel-head h3, .stats-panel h3, .trades-panel h3 { margin: 0; color: var(--text-primary); font-size: 15.5px; font-weight: 700; }
-
-.chart-tabs {
-  display: flex;
-  background: var(--glass-bg-subtle);
-  border: 1px solid var(--glass-border-subtle);
-  border-radius: var(--radius-pill);
-  padding: 3px;
-  flex-shrink: 0;
-}
-
-.chart-tabs button {
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: transparent;
-  padding: 6px 13px;
-  cursor: pointer;
-  color: var(--text-secondary);
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.chart-tabs button.active { background: var(--accent-navy); color: var(--text-inverse); }
-.chart-container { height: 420px; margin-top: 14px; }
-
-.empty-chart {
-  position: absolute;
-  inset: 78px 20px 20px;
-  display: grid;
-  place-items: center;
-  color: var(--text-tertiary);
-  background: repeating-linear-gradient(0deg, transparent, transparent 46px, var(--glass-border-subtle) 47px);
-  border-radius: var(--radius-md);
-}
-
-.error-message {
-  margin-top: 14px;
-  padding: 12px 14px;
-  border: 1px solid var(--up-border);
-  border-radius: var(--radius-md);
-  background: var(--up-bg);
-  color: var(--up-color);
-  font-size: 13px;
-}
-
-.stats-panel, .trades-panel { margin-top: 16px; padding: 18px 20px; }
-.stats-table, .trade-table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 12.5px; font-variant-numeric: tabular-nums; }
-.stats-table td, .trade-table th, .trade-table td { border-bottom: 1px solid var(--glass-border-subtle); padding: 9px 10px; text-align: left; white-space: nowrap; color: var(--text-primary); }
-.stats-table td:first-child { width: 36%; color: var(--text-secondary); }
-.stats-table td:last-child { color: var(--text-primary); font-weight: 700; }
-.trade-table th { background: var(--glass-bg-subtle); color: var(--text-secondary); font-weight: 600; }
-.trade-table tr.buy td:nth-child(3) { color: var(--down-color); font-weight: 700; }
-.trade-table tr.sell td:nth-child(3) { color: var(--warning-color); font-weight: 700; }
-.table-scroll { overflow-x: auto; }
-
-.params-panel { align-self: start; position: sticky; top: 88px; padding: 16px; }
-.side-title {
-  margin: -16px -16px 14px;
-  padding: 14px 16px;
-  border-bottom: 1px solid var(--glass-border-subtle);
-  background: var(--glass-bg-subtle);
-  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-}
-.side-title strong { display: block; color: var(--text-primary); font-size: 15px; }
-.side-title span { display: block; margin-top: 4px; color: var(--text-secondary); font-size: 12px; line-height: 1.45; }
-
-.field, :deep(.field), .field-row { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
-.action-row { margin-top: 14px; justify-content: space-between; }
-.action-row .primary-btn { flex: 1; }
-.action-row .ghost-btn { min-width: 72px; }
-.field-row { display: grid; grid-template-columns: 1fr; }
-.field span, :deep(.field span) { color: var(--text-primary); font-size: 12.5px; font-weight: 600; }
-
-.field input, :deep(.field input), .field select, :deep(.field select) {
-  width: 100%;
-  height: 36px;
-  border: 1px solid var(--glass-border-subtle);
-  border-radius: var(--radius-sm);
-  padding: 0 11px;
-  font-size: 13px;
-  background: var(--glass-bg-input);
-  transition: all 0.18s;
-  box-sizing: border-box;
-  color: var(--text-primary);
-  font-family: inherit;
-}
-
-.field input:focus, :deep(.field input:focus), .field select:focus, :deep(.field select:focus) {
-  outline: none;
-  border-color: var(--accent-primary-border);
-  box-shadow: 0 0 0 3px var(--accent-primary-soft);
-}
-
-.field input:disabled, :deep(.field input:disabled), .field select:disabled, :deep(.field select:disabled) {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
-.strategy-note {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  margin: 2px 0 14px;
-  padding: 10px 12px;
-  border: 1px solid var(--accent-primary-border);
-  border-radius: var(--radius-sm);
-  background: var(--accent-primary-soft);
-  color: var(--text-primary);
-}
-.strategy-note strong { font-size: 12.5px; color: var(--accent-primary); }
-.strategy-note span { font-size: 11.5px; line-height: 1.5; color: var(--text-secondary); }
-.title-note { margin: 12px 0 0; }
-.side-title .title-note strong { color: var(--accent-primary); font-size: 12.5px; }
-.side-title .title-note span { margin-top: 0; color: var(--text-secondary); line-height: 1.55; }
-
-.target-mode { display: grid; grid-template-columns: 1fr; gap: 8px; margin-bottom: 14px; }
-.mode-option, .start-rule label { display: flex; align-items: center; gap: 8px; cursor: pointer; color: var(--text-primary); }
-.mode-option {
-  min-height: 34px;
-  padding: 7px 10px;
-  border: 1px solid var(--glass-border-subtle);
-  border-radius: var(--radius-sm);
-  background: var(--glass-bg-subtle);
-  transition: all 0.18s;
-}
-.mode-option.active { border-color: var(--accent-primary-border); background: var(--accent-primary-soft); color: var(--accent-primary); font-weight: 700; }
-.mode-option input, .start-rule input { width: 15px; height: 15px; accent-color: var(--accent-primary); flex: 0 0 auto; }
-
-.target-field { margin-bottom: 14px; }
-.target-field em { color: var(--text-tertiary); font-size: 11.5px; font-style: normal; line-height: 1.45; }
-.start-rule { display: flex; flex-direction: column; gap: 10px; margin: 4px 0 14px; }
-.start-rule strong { color: var(--text-primary); font-size: 12.5px; }
-.start-rule span { font-size: 12.5px; font-weight: 600; }
-.double-targets { gap: 8px; }
-.double-targets :deep(.field) { margin: -4px 0 4px 24px; }
-.double-targets :deep(.field > span) { display: none; }
-.check-field { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; color: var(--text-primary); font-size: 12.5px; font-weight: 600; cursor: pointer; }
-.check-field input { width: 15px; height: 15px; accent-color: var(--accent-primary); }
-
-.input-unit, :deep(.input-unit) { position: relative; width: 100%; }
-.input-unit input, :deep(.input-unit input) { padding-right: 42px; }
-.input-unit b, :deep(.input-unit b) { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); color: var(--text-tertiary); font-size: 12px; font-weight: 500; line-height: 1; pointer-events: none; }
-
-.primary-btn, .ghost-btn, .pagination button {
-  border-radius: var(--radius-pill);
-  padding: 8px 16px;
-  cursor: pointer;
-  font-size: 12.5px;
-  font-weight: 600;
-  transition: all 0.18s;
-}
-.primary-btn { background: var(--accent-navy); color: var(--text-inverse); border: none; box-shadow: var(--shadow-sm); }
-.primary-btn:hover:not(:disabled) { background: var(--accent-navy-hover); transform: translateY(-1px); }
-.ghost-btn, .pagination button { background: var(--glass-bg-subtle); color: var(--text-primary); border: 1px solid var(--glass-border-subtle); }
-.ghost-btn:hover:not(:disabled), .pagination button:hover:not(:disabled) { background: var(--glass-bg-hover); border-color: var(--glass-border-strong); }
-.primary-btn:disabled, .ghost-btn:disabled, .pagination button:disabled { opacity: 0.45; cursor: not-allowed; }
-
-.positive { color: var(--up-color) !important; }
-.negative { color: var(--down-color) !important; }
-.pagination { justify-content: center; margin-top: 12px; }
-
-@media (max-width: 1200px) {
-  .strategy-board { grid-template-columns: repeat(4, minmax(96px, 1fr)); }
-  .workbench { grid-template-columns: 1fr; }
-  .params-panel { position: static; }
-}
-
-@media (max-width: 640px) {
-  .page-title, .panel-head { align-items: flex-start; flex-direction: column; }
-  .strategy-board { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .chart-container { height: 320px; }
-}
-</style>
+<style scoped src="./backtest.css"></style>

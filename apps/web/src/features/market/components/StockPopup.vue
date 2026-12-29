@@ -240,7 +240,9 @@ export default {
     })
 
     // 获取 K 线数据
+    let requestId = 0
     const fetchKlineData = async (code) => {
+      const id = ++requestId
       if (!code) return
       klineLoading.value = true
       klineError.value = ''
@@ -252,6 +254,7 @@ export default {
           adjust: 'qfq',
           endDate: new Date().toISOString().slice(0, 10).replace(/-/g, '')
         })
+        if (id !== requestId) return
         if (response.data?.success && Array.isArray(response.data?.data)) {
           klineData.value = response.data.data.map(item => ({
             ...item,
@@ -268,10 +271,11 @@ export default {
           klineError.value = response.data?.error || '获取走势数据失败'
         }
       } catch (err) {
+        if (id !== requestId) return
         console.error('获取K线数据失败:', err)
         klineError.value = err.response?.data?.error || '网络请求失败，请稍后重试'
       } finally {
-        klineLoading.value = false
+        if (id === requestId) klineLoading.value = false
       }
     }
 
@@ -290,12 +294,6 @@ export default {
         return new Date(`${y}-${m}-${d}`).getTime()
       }
       return new Date(s).getTime()
-    }
-
-    // 设置 K 线时间范围
-    const setKlineRange = (range) => {
-      klineSelectedRange.value = range
-      nextTick(() => renderKlineChart())
     }
 
     const isDark = useIsDark()
@@ -437,6 +435,7 @@ export default {
     })
 
     onUnmounted(() => {
+      requestId++
       window.removeEventListener('resize', handleResize)
       if (klineChartInstance) {
         klineChartInstance.dispose()
@@ -533,8 +532,7 @@ export default {
       klineSelectedRange,
       klinePeriods,
       filteredKlineData,
-      klineSummary,
-      setKlineRange
+      klineSummary
     }
   }
 }
@@ -609,7 +607,6 @@ export default {
 .chart-section { margin-top: 20px; }
 .chart-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 8px; }
 .chart-header .section-title { margin: 0; padding: 0; border: none; }
-.chart-period-tabs { display: flex; gap: 3px; background: var(--glass-bg-subtle); padding: 3px; border-radius: var(--radius-pill); border: 1px solid var(--glass-border-subtle); }
 
 .period-btn {
   padding: 3px 10px;

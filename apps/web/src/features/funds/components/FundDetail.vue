@@ -38,7 +38,6 @@
         <FundChart
           v-else
           :netWorthTrend="processedNetWorthTrend"
-          :acWorthTrend="processedAcWorthTrend"
           :grandTotal="fundDetail.total_return_trend"
         />
       </div>
@@ -378,30 +377,6 @@ export default {
       }
     })
 
-    const processedAcWorthTrend = computed(() => {
-      if (!fundDetail.value?.accumulated_net_worth) return []
-      try {
-        const trend = fundDetail.value.accumulated_net_worth
-        if (Array.isArray(trend) && trend.length > 0) {
-          if (trend[0].date !== undefined) {
-            return trend
-              .filter(item => {
-                const ts = new Date(item.date).getTime()
-                return !isNaN(ts) && !isNaN(parseFloat(item.position_percentage))
-              })
-              .map(item => [new Date(item.date).getTime(), parseFloat(item.position_percentage) || 0])
-          }
-          return trend
-            .filter(item => Array.isArray(item) && item.length >= 2 && !isNaN(item[0]) && !isNaN(parseFloat(item[1])))
-            .map(item => [item[0], parseFloat(item[1]) || 0])
-        }
-        return []
-      } catch (e) {
-        console.error('处理累计净值数据错误:', e)
-        return []
-      }
-    })
-
     let detailRequest = 0
     const fetchFundDetail = async (code) => {
       const requestId = ++detailRequest
@@ -445,7 +420,6 @@ export default {
       loading,
       error,
       processedNetWorthTrend,
-      processedAcWorthTrend,
       riskMetrics,
       retry,
       modalVisible,
