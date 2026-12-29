@@ -101,13 +101,14 @@ def test_cnn_score_and_invalid_range(monkeypatch):
 
 def test_heatmap_weights_and_universe(monkeypatch):
     def scan(region, **params):
+        assert "industry.tr" in params["columns"]
         if region == "china":
             return [{"s": "SSE:600001", "d": ["600001", "Finance", 100, 2, 1, "CNY", "stock", "样例银行"]}]
         if "symbols" in params:
             assert params["symbols"]["groups"][0]["values"] == ["SP:SPX"]
         return [
-            {"s": "NYSE:X", "d": ["X", "Finance", 10, 11, 10, "USD", "stock", "X Inc."]},
-            {"s": "NASDAQ:Y", "d": ["Y", "Finance", 20, 9, -10, "USD", "stock", "Y Inc."]},
+            {"s": "NYSE:X", "d": ["X", "Finance", 10, 11, 10, "USD", "stock", "X Inc.", "银行"]},
+            {"s": "NASDAQ:Y", "d": ["Y", "Finance", 20, 9, -10, "USD", "stock", "Y Inc.", "保险"]},
             {"s": "NASDAQ:Z", "d": ["Z", "Finance", 20, 9, None, "USD", "stock"]},
             {"s": "OTC:A", "d": ["A", "Finance", 10, 1, 0, "USD", "stock"]},
         ]
@@ -115,13 +116,16 @@ def test_heatmap_weights_and_universe(monkeypatch):
     monkeypatch.setattr(tv, "_scan", scan)
     gateway = DataGateway()
     row = gateway.market_heatmap("adr")["data"][0]
+    assert [g["name"] for g in row["industries"]] == ["银行", "保险"]
     assert row["cap"] == 290 and row["count"] == 2 and row["gainers"] == 1
     assert row["pct"] == pytest.approx(-10 / 3)
     assert row["leaders"][0]["code"] == "Y"
     assert [s["name"] for s in row["movers"]] == ["Y Inc.", "X Inc."]
     assert gateway.market_heatmap("cn")["data"][0]["movers"][0]["name"] == "样例银行"
     assert gateway.market_heatmap("cn")["data"][0]["cap"] == 200
-    assert gateway.market_heatmap("sp500")["data"][0]["cap"] == 300
+    sp = gateway.market_heatmap("sp500")["data"][0]
+    assert sp["cap"] == 300
+    assert len(sp["industries"]) == 3
 
 
 def test_rss_and_headlines(monkeypatch):

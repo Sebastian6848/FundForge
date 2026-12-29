@@ -74,7 +74,7 @@ cd FundForge
 
 ![基金详情中的业绩走势与披露持仓](docs/images/基金详情.png)
 
-也可以从[市场大盘](http://localhost:5173/#/)出发。热力图面积表示样本市值，颜色表示涨跌幅。展开 A 股行业和细分板块可定位成分股。[个股研究](http://localhost:5173/#/stock)提供大市值和涨幅榜，顶部搜索支持直接查找 `0700.HK`、`AAPL`、`7203.T` 等代码。
+也可以从[市场大盘](http://localhost:5173/#/)出发。行业热力图面积与涨跌幅绝对值成正比，颜色区分涨跌。点击「放大查看」展开全部细分行业，可按大类筛选、切换市场或点选板块查看成分股涨跌。持平行业在放大图下方单列。展开 A 股行业和细分板块可定位成分股。[个股研究](http://localhost:5173/#/stock)提供大市值和涨幅榜，顶部搜索支持直接查找 `0700.HK`、`AAPL`、`7203.T` 等代码。
 
 [市场全景](docs/images/市场大盘.png) · [行业明细](docs/images/行业明细.png) · [个股财报与行情](docs/images/stock-research.png) · [基金档案与费率](docs/images/fund-research.png)
 
