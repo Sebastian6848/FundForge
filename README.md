@@ -25,8 +25,8 @@ cd FundForge
 
 | 系统 | 在仓库根目录运行 |
 | --- | --- |
-| Linux / WSL | `./一键启动.sh` |
-| Windows PowerShell | `.\一键启动.bat` |
+| Linux / WSL | `./start.sh` |
+| Windows PowerShell | `.\start.bat` |
 
 首次启动会安装依赖并保留已有配置。没有 uv 时，脚本会使用 Python 虚拟环境和 pip。默认配置无需创建 `.env`。
 

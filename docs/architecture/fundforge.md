@@ -13,7 +13,7 @@
 | 自选、分组和估值 | `portfolio/`、`data/pipelines/valuation.py` | `tests/test_platform.py` |
 | 市场行情、快讯与投研 | `market/`、`data/markets/market.py`、`application/research.py` | `tests/test_platform.py` |
 
-表中业务路径相对于 `src/fundforge/`。Web 端从 `apps/web/src/app/router.ts` 查页面，从 `features/<业务>/api.js` 查请求。工作台导航和对比状态由 Pinia 管理。页面使用哈希路由，Flask 仅需提供首页和静态资源。开发时 Vite 按进程环境变量 `FLASK_PORT` 转发 `/api`，默认端口为 5000。一键启动脚本通过 `scripts/dev/api_port.py` 为 Flask 和 Vite 选择同一端口。跨域部署可在构建前配置 `VITE_API_BASE_URL`。
+表中业务路径相对于 `src/fundforge/`。Web 端从 `apps/web/src/app/router.ts` 查页面，从 `features/<业务>/api.js` 查请求。工作台导航和对比状态由 Pinia 管理。页面使用哈希路由，Flask 仅需提供首页和静态资源。开发时 Vite 按进程环境变量 `FLASK_PORT` 转发 `/api`，默认端口为 5000。`start.sh` 和 `start.bat` 通过 `scripts/dev/api_port.py` 为 Flask 和 Vite 选择同一端口。跨域部署可在构建前配置 `VITE_API_BASE_URL`。
 
 ## 统一金融数据层
 

@@ -95,7 +95,7 @@ npm --prefix services/data-bridge ci
 npm --prefix apps/web ci
 ```
 
-根目录和 `services/data-bridge/` 分别读取自己的 `.env`。仅在缺少本地配置且存在对应 `.env.example` 时复制，保留已有配置。Linux 和 WSL 可运行 `./一键启动.sh`，Windows 可运行 `一键启动.bat`。配置和示例均缺失时使用默认值。两个脚本共用 `scripts/dev/api_port.py`，优先使用显式设置的 `FLASK_PORT`，否则从 5000 至 5010 选择可用端口，导出给 Flask 和 Vite 代理。验证时访问工作台的 `/api/data/stats` 和数据服务的 `/api/health`，Linux 下按 Ctrl+C 检查三个服务均退出。
+根目录和 `services/data-bridge/` 分别读取自己的 `.env`。仅在缺少本地配置且存在对应 `.env.example` 时复制，保留已有配置。Linux 和 WSL 可运行 `./start.sh`，Windows 可运行 `start.bat`。配置和示例均缺失时使用默认值。两个脚本共用 `scripts/dev/api_port.py`，优先使用显式设置的 `FLASK_PORT`，否则从 5000 至 5010 选择可用端口，导出给 Flask 和 Vite 代理。验证时访问工作台的 `/api/data/stats` 和数据服务的 `/api/health`，Linux 下按 Ctrl+C 检查三个服务均退出。
 
 | 服务 | 根目录命令 | 默认端口 |
 | --- | --- | --- |
@@ -688,8 +688,8 @@ FundForge/
 ├── README.md
 ├── alembic.ini
 ├── pyproject.toml
-├── uv.lock
-├── 一键启动.bat
-└── 一键启动.sh
+├── start.bat
+├── start.sh
+└── uv.lock
 ```
 <!-- file-tree:end -->
