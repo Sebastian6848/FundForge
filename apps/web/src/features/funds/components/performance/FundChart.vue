@@ -58,6 +58,7 @@
 </template>
 
 <script>
+import { escapeHtml } from '../../../../shared/content'
 import { ref, computed } from 'vue'
 import * as echarts from '../../../../shared/charts'
 import SegmentedControl from '../../../../shared/components/SegmentedControl.vue'
@@ -74,7 +75,6 @@ export default {
   components: { SegmentedControl },
   props: {
     netWorthTrend: { type: Array, default: () => [] },
-    acWorthTrend: { type: Array, default: () => [] },
     grandTotal: { type: Array, default: () => [] }
   },
   setup(props) {
@@ -353,7 +353,7 @@ export default {
           params.forEach(item => {
             const val = Number(item.value[1])
             res += `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
-              <span>${item.marker} ${item.seriesName}</span>
+              <span>${item.marker} ${escapeHtml(item.seriesName)}</span>
               <strong>${isFinite(val) ? val.toFixed(2) : item.value[1]}%</strong>
             </div>`
           })

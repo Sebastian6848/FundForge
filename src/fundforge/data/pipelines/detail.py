@@ -1,18 +1,19 @@
 from fundforge.analytics.risk import calculate_risk_metrics
 from fundforge.core.errors import ServiceError
+from fundforge.core.fund_codes import normalize_fund_code
 from fundforge.core.json import _json_dumps
 from fundforge.data.cache.fund_cache import save_sections
 from fundforge.data.cache.snapshots import latest_report, save_snapshot
-from fundforge.data.gateway import detail_mode, gateway
+from fundforge.data.funds.detail_sources import detail_mode
+from fundforge.data.gateway import gateway
+from fundforge.data.pipelines.fund_storage import _build_cached_response, _save_risk_metrics
+from fundforge.data.pipelines.industry import _sync_fund_industry_response
 from fundforge.data.pipelines.valuation import _sync_latest_official_nav, _upsert_fund_estimate
-from fundforge.funds.codes import _normalize_fund_code
-from fundforge.funds.industry import _sync_fund_industry_response
-from fundforge.funds.storage import _build_cached_response, _save_risk_metrics
 from fundforge.infrastructure.database.models import FundPortfolio
 
 
 def load_detail(db, fund_code: str, source: str = "") -> dict:
-    code = _normalize_fund_code(fund_code)
+    code = normalize_fund_code(fund_code)
     if not code:
         raise ServiceError({"error": "Fund code is required"}, 400)
 

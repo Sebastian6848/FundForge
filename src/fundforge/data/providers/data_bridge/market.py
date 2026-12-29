@@ -1,6 +1,11 @@
+import logging
 from datetime import datetime
 
+from fundforge.data.cleaning.series import number
+
 from .client import get_data_service_client
+
+logger = logging.getLogger(__name__)
 
 
 def news(count, page):
@@ -24,7 +29,7 @@ def news(count, page):
             )
         meta = ds_payload.get("meta", {}) if isinstance(ds_payload.get("meta"), dict) else {}
         sources = sorted({item.get("source", "") for item in news_list if item.get("source")})
-        print(
+        logger.info(
             f"market news: DataService success, {len(news_list)} items (page={page}, total={ds_data.get('total', len(news_list))}, sources={sources})"
         )
         return {
@@ -48,8 +53,8 @@ def indices():
         for item in ds_items:
             if not isinstance(item, dict):
                 continue
-            change_num = _safe_float(item.get("changePercent"))
-            price_num = _safe_float(item.get("price"))
+            change_num = number(item.get("changePercent"))
+            price_num = number(item.get("price"))
             indices.append(
                 {
                     "code": item.get("code", ""),
@@ -58,27 +63,17 @@ def indices():
                     "price": f"{price_num:.2f}" if price_num is not None else "-",
                     "change_pct": f"{'+' if (change_num or 0) >= 0 else ''}{change_num:.2f}%"
                     if change_num is not None
-                    else "0.00%",
+                    else None,
                     "market": item.get("market", ""),
-                    "raw_change": change_num or 0.0,
+                    "raw_change": change_num,
                 }
             )
-        print(f"market index: DataService success, {len(indices)} indices")
+        logger.info(f"market index: DataService success, {len(indices)} indices")
         return {
             "success": True,
             "data": indices,
             "update_time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         }
-
-
-def _safe_float(value) -> float:
-    """Convert value to float, returning 0.0 on failure."""
-    if value is None or value == "" or value == "-":
-        return 0.0
-    try:
-        return float(value)
-    except (ValueError, TypeError):
-        return 0.0
 
 
 def constituents(code):

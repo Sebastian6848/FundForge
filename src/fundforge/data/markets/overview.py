@@ -1,3 +1,4 @@
+import logging
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 
@@ -11,6 +12,8 @@ from fundforge.data.providers.data_bridge.api import market as bridge
 from fundforge.data.providers.jijinhao.api import metals
 from fundforge.data.providers.sina.api import indices as index_client
 
+logger = logging.getLogger(__name__)
+
 
 def get_flash_news(count=30, page=1):
     """
@@ -23,7 +26,7 @@ def get_flash_news(count=30, page=1):
         if result:
             return result
     except DataServiceError as e:
-        print(f"market news: DataService unavailable, using Python provider: {e}")
+        logger.warning(f"market news: DataService unavailable, using Python provider: {e}")
 
     return news.get_flash_news(count=count)
 
@@ -41,10 +44,10 @@ def get_sector_constituents(code):
         dict(
             code=item.get("code", ""),
             name=item.get("name", ""),
-            price=_safe_float(item.get("price")),
+            price=number(item.get("price")),
             change_pct=_fmt_pct(item.get("changePercent")),
-            market_value=_safe_float(item.get("marketValue")),
-            pe=_safe_float(item.get("pe")),
+            market_value=number(item.get("marketValue")),
+            pe=number(item.get("pe")),
         )
         for item in items
         if isinstance(item, dict)
@@ -69,27 +72,16 @@ def get_market_index():
     return {"success": True, "data": items, "update_time": datetime.now().strftime("%Y-%m-%d %H:%M:%S")}
 
 
-def _safe_float(value) -> float:
-    """Convert value to float, returning 0.0 on failure."""
-    if value is None or value == "" or value == "-":
-        return 0.0
-    try:
-        return float(value)
-    except (ValueError, TypeError):
-        return 0.0
-
-
-def _fmt_pct(value) -> str:
-    """Format a number as a signed percentage string."""
-    num = _safe_float(value)
-    return f"{'+' if num >= 0 else ''}{num:.2f}%"
+def _fmt_pct(value) -> str | None:
+    num = number(value)
+    return f"{num:+.2f}%" if num is not None else None
 
 
 def sector_rows(limit):
     try:
         rows = bridge.sectors()
     except Exception as exc:
-        print(f"research sector summary: DataService unavailable: {exc}")
+        logger.warning(f"research sector summary: DataService unavailable: {exc}")
         try:
             fallback = get_market_data_service().get_industry_boards(page_size=limit)
             fallback_rows = fallback.get("data", []) if isinstance(fallback, dict) else []
@@ -104,10 +96,10 @@ def sector_rows(limit):
                 if isinstance(item, dict)
             ]
         except Exception as fallback_exc:
-            print(f"research sector summary: fallback unavailable: {fallback_exc}")
+            logger.warning(f"research sector summary: fallback unavailable: {fallback_exc}")
             rows = []
 
-    return rows
+    return rows[:limit]
 
 
 def get_market_overview() -> dict:
@@ -135,7 +127,7 @@ def get_market_overview() -> dict:
             try:
                 results[key] = future.result(timeout=30)
             except Exception as e:
-                print(f"[MarketOverview] fetch {key} failed: {e}")
+                logger.warning(f"[MarketOverview] fetch {key} failed: {e}")
                 results[key] = {"success": False, "error": str(e), "data": []}
 
     return {

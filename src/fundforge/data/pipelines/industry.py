@@ -1,20 +1,19 @@
-import re
+import logging
 from datetime import datetime
 
 from sqlalchemy.orm import Session
 
-from fundforge.analytics.exposure import (
-    _build_portfolio_industry_tag,
-    _is_a_share_stock_code,
-    _is_us_stock_code,
-    _market_hint_from_holdings,
-    _normalize_stock_code,
-    _portfolio_holding_items,
-    _safe_ratio,
+from fundforge.analytics.fund_industry import (
+    build_portfolio_industry_tag,
+    is_us_stock_code,
+    market_hint_from_holdings,
+    normalize_stock_code,
+    portfolio_holding_items,
+    safe_ratio,
 )
+from fundforge.core.fund_codes import normalize_fund_code
 from fundforge.core.json import _json_dumps, _json_loads
 from fundforge.data.gateway import gateway
-from fundforge.funds.codes import _normalize_fund_code
 from fundforge.infrastructure.database.models import (
     FundBasicInfo,
     FundIndustryTag,
@@ -23,15 +22,16 @@ from fundforge.infrastructure.database.models import (
 )
 
 
-def _upsert_stock_industry(db: Session, stock_data: dict):
-    code = _normalize_stock_code(stock_data.get('code'))
+def _upsert_stock_industry(db: Session, stock_data: dict, records):
+    code = normalize_stock_code(stock_data.get('code'))
     if not code:
         return None
 
-    record = db.query(StockIndustry).filter(StockIndustry.stock_code == code).first()
+    record = records.get(code)
     if not record:
         record = StockIndustry(stock_code=code)
         db.add(record)
+        records[code] = record
 
     concepts = stock_data.get('concepts')
     if not isinstance(concepts, list):
@@ -58,42 +58,11 @@ def _stock_industry_payload(record):
     }
 
 
-def _fetch_stock_industry_batch(db: Session, codes, force_refresh=False, timeout=None):
-    normalized_codes = []
-    for code in codes or []:
-        normalized = _normalize_stock_code(code)
-        if normalized and re.match(r'^\d{5,6}$', normalized) and normalized not in normalized_codes:
-            normalized_codes.append(normalized)
-
-    if not normalized_codes:
-        return {}, []
-
-    industry_map = {}
-    failed_codes = []
-    chunk_size = 100
-    timeout = timeout if timeout is not None else (8.0 if force_refresh else 4.0)
-    for index in range(0, len(normalized_codes), chunk_size):
-        chunk = normalized_codes[index : index + chunk_size]
-        try:
-            success_codes = set()
-            for stock_data in gateway.stock_references(chunk, timeout):
-                record = _upsert_stock_industry(db, stock_data)
-                if record:
-                    industry_map[record.stock_code] = _stock_industry_payload(record)
-                    success_codes.add(record.stock_code)
-            failed_codes.extend(code for code in chunk if code not in success_codes)
-        except Exception as exc:
-            print(f"stock industry dictionary: unexpected error for {len(chunk)} codes: {exc}")
-            failed_codes.extend(chunk)
-
-    return industry_map, failed_codes
-
-
 def _resolve_stock_industries(db: Session, holdings, force_refresh=False, allow_network=False):
-    items = _portfolio_holding_items(holdings)
+    items = portfolio_holding_items(holdings)
     codes = []
     for item in items:
-        code = _normalize_stock_code(item.get('code'))
+        code = normalize_stock_code(item.get('code'))
         if code and code not in codes:
             codes.append(code)
 
@@ -101,33 +70,29 @@ def _resolve_stock_industries(db: Session, holdings, force_refresh=False, allow_
         return {}, []
 
     records = db.query(StockIndustry).filter(StockIndustry.stock_code.in_(codes)).all()
-    industry_map = {record.stock_code: _stock_industry_payload(record) for record in records}
+    records = {record.stock_code: record for record in records}
+    industry_map = {code: _stock_industry_payload(record) for code, record in records.items()}
 
-    # 收集需要网络查询的代码：本地没有行业信息的 A 股和字母代码
-    need_network = []
-    for code in codes:
-        if industry_map.get(code, {}).get('industry'):
-            continue
-        # A 股（6 位数字）或字母代码都尝试网络查询
-        if _is_a_share_stock_code(code) or _is_us_stock_code(code):
-            need_network.append(code)
-
-    if allow_network and need_network:
-        fetched_map, _ = _fetch_stock_industry_batch(
-            db,
-            need_network,
-            force_refresh=force_refresh,
-        )
-        industry_map.update(fetched_map)
+    missing = [code for code in codes if not industry_map.get(code, {}).get('industry')]
+    if allow_network and missing:
+        try:
+            stocks = gateway.stock_references(missing, 8.0 if force_refresh else 4.0)
+        except Exception:
+            logging.getLogger(__name__).warning("股票行业查询失败，保留本地分类", exc_info=True)
+            stocks = []
+        for stock in stocks:
+            record = _upsert_stock_industry(db, stock, records)
+            if record:
+                industry_map[record.stock_code] = _stock_industry_payload(record)
 
     # 网络查询后仍未解析的字母代码 → 兜底推断
     for code in codes:
         if industry_map.get(code, {}).get('industry'):
             continue
-        if not _is_us_stock_code(code):
+        if not is_us_stock_code(code):
             continue
-        market_hint = _market_hint_from_holdings(holdings, code)
-        record = db.query(StockIndustry).filter(StockIndustry.stock_code == code).first()
+        market_hint = market_hint_from_holdings(holdings, code)
+        record = records.get(code)
         if not record:
             record = StockIndustry(stock_code=code)
             db.add(record)
@@ -149,7 +114,7 @@ def _enhance_portfolio_industries(db: Session, portfolio: dict, force_refresh=Fa
     target_keys = ['stock_codes_new', 'stock_codes']
     all_holdings = []
     for key in target_keys:
-        all_holdings.extend(_portfolio_holding_items(portfolio.get(key)))
+        all_holdings.extend(portfolio_holding_items(portfolio.get(key)))
 
     industry_map, unresolved = _resolve_stock_industries(
         db,
@@ -159,7 +124,7 @@ def _enhance_portfolio_industries(db: Session, portfolio: dict, force_refresh=Fa
     )
 
     for key in target_keys:
-        items = _portfolio_holding_items(portfolio.get(key))
+        items = portfolio_holding_items(portfolio.get(key))
         if not items:
             continue
         enhanced = []
@@ -181,12 +146,12 @@ def _enhance_portfolio_industries(db: Session, portfolio: dict, force_refresh=Fa
         if isinstance(row, dict) and row.get('industry')
     }
     portfolio['industry_unresolved_codes'] = [code for code in unresolved if code not in identified]
-    portfolio['industry_tag'] = _build_portfolio_industry_tag(portfolio)
+    portfolio['industry_tag'] = build_portfolio_industry_tag(portfolio)
     return portfolio
 
 
 def _upsert_fund_industry_tag(db: Session, fund_code: str, tag: dict, detail=None, unresolved_count=0):
-    fund_code = _normalize_fund_code(fund_code)
+    fund_code = normalize_fund_code(fund_code)
     if not fund_code or not tag:
         return None
 
@@ -197,7 +162,7 @@ def _upsert_fund_industry_tag(db: Session, fund_code: str, tag: dict, detail=Non
 
     record.industry_tag = tag.get('name') or '混合型'
     record.industry_count = int(tag.get('count') or 0)
-    record.industry_ratio = _safe_ratio(tag.get('ratio'))
+    record.industry_ratio = safe_ratio(tag.get('ratio'))
     record.basis = tag.get('basis') or 'mixed'
     record.source = tag.get('source') or 'top_stock_holdings'
     evidence = dict(detail or {})
@@ -211,13 +176,13 @@ def _upsert_fund_industry_tag(db: Session, fund_code: str, tag: dict, detail=Non
 
 
 def _build_fund_industry_exposure(db: Session, fund_code: str, force_refresh=False):
-    fund_code = _normalize_fund_code(fund_code)
+    fund_code = normalize_fund_code(fund_code)
     portfolio = db.query(FundPortfolio).filter(FundPortfolio.fund_code == fund_code).first()
     if not portfolio:
         return None
 
     holdings = _json_loads(portfolio.stock_codes_new_json, []) or _json_loads(portfolio.stock_codes_json, [])
-    holding_items = _portfolio_holding_items(holdings)
+    holding_items = portfolio_holding_items(holdings)
     industry_map, unresolved = _resolve_stock_industries(
         db,
         holding_items,
@@ -231,7 +196,7 @@ def _build_fund_industry_exposure(db: Session, fund_code: str, force_refresh=Fal
         code = item.get('code')
         info = industry_map.get(code, {})
         industry = info.get('industry') or '未识别'
-        ratio = _safe_ratio(item.get('ratio'))
+        ratio = safe_ratio(item.get('ratio'))
         enriched_item = {
             **item,
             'industry': info.get('industry') or item.get('industry'),
@@ -270,7 +235,7 @@ def _build_fund_industry_exposure(db: Session, fund_code: str, force_refresh=Fal
         'fund_code': fund_code,
         'holdings': enriched_holdings,
         'industries': exposure_items,
-        'industry_tag': _build_portfolio_industry_tag(
+        'industry_tag': build_portfolio_industry_tag(
             {
                 'stock_codes_new': enriched_holdings,
                 'fund_name': basic.fund_name if basic else fund_code,
@@ -312,6 +277,7 @@ def _sync_fund_industry_response(db: Session, fund_code: str, data: dict, source
                 unresolved_count=len(enriched_portfolio.get('industry_unresolved_codes') or []),
             )
             data['fund_industry_tag'] = tag
+            return data
 
     persisted_tag = db.query(FundIndustryTag).filter(FundIndustryTag.fund_code == fund_code).first()
     if persisted_tag:

@@ -1,4 +1,8 @@
+import logging
+
 import requests
+
+logger = logging.getLogger(__name__)
 
 
 def fetch():
@@ -16,6 +20,6 @@ def fetch():
                     code = full_code.split(".")[0]
                     stocks[code] = {"name": name, "market": "港交所"}
     except Exception as e:
-        print(f"Error fetching HK stocks: {e}")
+        logger.warning(f"Error fetching HK stocks: {e}")
 
     return stocks

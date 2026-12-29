@@ -1,3 +1,5 @@
+import { toServiceResult } from '../core/response.js';
+import { isDateLike, normalizeDate } from '../cleaning/dates.js';
 import { cacheThrough, ttl } from '../core/cache.js';
 import { AppError, assertCode } from '../core/errors.js';
 import { ProviderChain } from '../core/providerChain.js';
@@ -11,7 +13,6 @@ import type {
   KlineOptions,
   MarketProvider,
   MarketQuoteDto,
-  ProviderChainResult,
   SectorListDto,
 } from '../providers/types.js';
 
@@ -112,14 +113,6 @@ function parseKlineOptions(query: KlineQuery): KlineOptions {
   };
 }
 
-function isDateLike(value: string): boolean {
-  return /^\d{4}-?\d{2}-?\d{2}$/.test(value);
-}
-
-function normalizeDate(value: string): string {
-  return value.replaceAll('-', '');
-}
-
 export async function getMarketSectors(): Promise<ServiceResult<SectorListDto>> {
   const chain = new ProviderChain<MarketProvider>([eastMoneyMarketProvider]);
   const result = await cacheThrough('market:sectors', ttl.marketQuotes, () =>
@@ -161,19 +154,4 @@ export async function getMarketIndices(): Promise<ServiceResult<IndexListDto>> {
   );
 
   return toServiceResult(result);
-}
-
-function toServiceResult<T>(lookup: {
-  value: ProviderChainResult<T>;
-  cached: boolean;
-  updatedAt: Date;
-}): ServiceResult<T> {
-  return {
-    data: lookup.value.data,
-    provider: lookup.value.provider,
-    fallback: lookup.value.fallback,
-    cached: lookup.cached,
-    stale: lookup.value.stale,
-    updatedAt: lookup.updatedAt,
-  };
 }

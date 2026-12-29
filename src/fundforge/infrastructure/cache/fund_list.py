@@ -4,12 +4,16 @@
 """
 
 import json
+import logging
 import re
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List
 
 from fundforge.core.settings import FUND_LIST_CACHE
+from fundforge.infrastructure.cache.files import write_json
+
+logger = logging.getLogger(__name__)
 
 
 class FundListCache:
@@ -32,26 +36,24 @@ class FundListCache:
                     data = json.load(f)
                     self.fund_list = data.get('funds', [])
                     self.last_update = data.get('last_update', '')
-                    print(
+                    logger.info(
                         f"[FundListCache] 已加载本地缓存: {len(self.fund_list)} 只基金, 更新时间: {self.last_update}"
                     )
             except Exception as e:
-                print(f"[FundListCache] 加载缓存失败: {e}")
+                logger.warning(f"[FundListCache] 加载缓存失败: {e}")
                 self.fund_list = []
                 self.last_update = ""
         else:
-            print("[FundListCache] 本地缓存文件不存在")
+            logger.info("[FundListCache] 本地缓存文件不存在")
 
     def _save_cache(self):
         """保存缓存到本地文件"""
         try:
             data = {'funds': self.fund_list, 'last_update': self.last_update}
-            self.cache_file.parent.mkdir(parents=True, exist_ok=True)
-            with open(self.cache_file, 'w', encoding='utf-8') as f:
-                json.dump(data, f, ensure_ascii=False, indent=2)
-            print(f"[FundListCache] 缓存已保存: {len(self.fund_list)} 只基金")
+            write_json(self.cache_file, data)
+            logger.info(f"[FundListCache] 缓存已保存: {len(self.fund_list)} 只基金")
         except Exception as e:
-            print(f"[FundListCache] 保存缓存失败: {e}")
+            logger.warning(f"[FundListCache] 保存缓存失败: {e}")
 
     def _auto_refresh_if_stale(self):
         """如果缓存超过30天，后台线程自动更新"""
@@ -67,10 +69,10 @@ class FundListCache:
                             return  # 不到30天，不更新
                     except ValueError:
                         pass
-                print(f"[FundListCache] 缓存过期(>{30}天)，后台更新中...", flush=True)
+                logger.info(f"[FundListCache] 缓存过期(>{30}天)，后台更新中...")
                 self.update_from_api()
             except Exception as e:
-                print(f"[FundListCache] 自动更新失败: {e}", flush=True)
+                logger.warning(f"[FundListCache] 自动更新失败: {e}")
 
         t = threading.Thread(target=_refresh, daemon=True)
         t.start()
@@ -80,7 +82,7 @@ class FundListCache:
         从天天基金API获取全部基金列表并更新本地缓存
         返回更新结果信息
         """
-        print("[FundListCache] 开始从API获取基金列表...")
+        logger.info("[FundListCache] 开始从API获取基金列表...")
 
         try:
             from fundforge.data.providers.eastmoney.api import catalog
@@ -94,7 +96,7 @@ class FundListCache:
             return {"success": True, "count": len(self.fund_list), "last_update": self.last_update}
 
         except Exception as e:
-            print(f"[FundListCache] 更新失败: {e}")
+            logger.warning(f"[FundListCache] 更新失败: {e}")
             return {"success": False, "error": str(e)}
 
     def search(self, keyword: str, limit: int = 20) -> List[Dict[str, Any]]:
@@ -167,5 +169,5 @@ def load_fund_types():
             data = json.loads(FUND_LIST_CACHE.read_text(encoding="utf-8"))
             return {row["CODE"]: row.get("TYPE") for row in data.get("funds", []) if row.get("CODE")}
     except Exception as exc:
-        print(f"Error loading fund type cache: {exc}")
+        logger.warning(f"Error loading fund type cache: {exc}")
     return {}

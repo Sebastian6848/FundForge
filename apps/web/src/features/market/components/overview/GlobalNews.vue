@@ -30,7 +30,7 @@
           }}
           {{ item.stale ? '缓存' : '' }} {{ item.link ? '↗' : '' }}
         </small>
-        <a v-if="item.link" :href="item.link" target="_blank" rel="noopener noreferrer">{{ item.title }}</a>
+        <a v-if="externalLink(item.link)" :href="externalLink(item.link)" target="_blank" rel="noopener noreferrer">{{ item.title }}</a>
         <details
           v-else-if="
             (item.evaluate && item.evaluate !== item.title) ||
@@ -60,6 +60,7 @@
   </section>
 </template>
 <script setup>
+import { externalLink } from '../../../../shared/content'
 import { computed, ref, watch } from 'vue'
 import { marketAPI } from '../../api'
 import SegmentedControl from '../../../../shared/components/SegmentedControl.vue'

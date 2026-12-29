@@ -9,6 +9,7 @@ or a ``missing`` marker — it never fabricates data.
 from typing import Any, Dict, Optional
 
 from fundforge.analytics.risk import calculate_risk_metrics
+from fundforge.data.cleaning.series import number
 
 
 def map_fund_detail(data_service_payload: dict) -> dict:
@@ -195,15 +196,15 @@ def map_holdings(section: dict) -> dict:
     for item in items:
         if not isinstance(item, dict):
             continue
+        ratio = number(item.get("ratio"))
         stock_codes.append(
             {
                 "code": item.get("stockCode") or item.get("code"),
                 "name": item.get("stockName") or item.get("name"),
                 "market": item.get("market"),
                 "original_code": None,
-                "ratio": round(item["ratio"] * 100, 4)
-                if isinstance(item.get("ratio"), (float, int)) and 0 < item["ratio"] <= 1
-                else item.get("ratio"),
+                # FundHoldingItemDto uses fractions. The public API uses percentage points.
+                "ratio": round(ratio * 100, 4) if ratio is not None and 0 <= ratio <= 1 else None,
             }
         )
 

@@ -1,4 +1,5 @@
 <script setup>
+import { externalLink } from '../../../shared/content'
 import { computed, ref, watch } from 'vue'
 import SegmentedControl from '../../../shared/components/SegmentedControl.vue'
 
@@ -153,7 +154,7 @@ const source = computed(() => providers[props.detail._data_source?.sections?.[ta
             <a
               v-for="r in detail.announcements"
               :key="r.url"
-              :href="r.url"
+              :href="externalLink(r.url)"
               target="_blank"
               rel="noopener noreferrer"
               class="announcement-item"
@@ -176,7 +177,7 @@ const source = computed(() => providers[props.detail._data_source?.sections?.[ta
             <span class="meta-tip">披露页收录 {{ documents.length }} 份 · 点击标题打开 PDF 原文</span>
           </div>
           <div class="announcement-list filing-list">
-            <a v-for="r in documents" :key="r.url" :href="r.url" class="announcement-item"
+            <a v-for="r in documents" :key="r.url" :href="externalLink(r.url)" class="announcement-item"
               target="_blank" rel="noopener noreferrer">
               <span class="event-date tabular-nums">{{ r.date }}</span>
               <span class="ui-tag">{{ r.kind }}</span>

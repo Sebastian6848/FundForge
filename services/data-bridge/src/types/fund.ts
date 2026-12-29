@@ -119,7 +119,7 @@ export interface FundHoldingItemDto {
   stockName: string;
   market: string | null;
   symbol: string | null;
-  ratio: number | null;
+  ratio: number | null; // Fraction of fund assets, e.g. 0.005 for 0.5%.
   shares: number | null;
   marketValue: number | null;
 }

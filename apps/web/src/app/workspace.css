@@ -519,3 +519,16 @@ html:has(.drawer-overlay) { overflow: hidden; }
 @media (max-width: 900px) {
   .topbar-search { flex-basis: 100%; }
 }
+
+.nav-group-label { color: var(--text-secondary); font-size: 12px; }
+.planned .nav-item:disabled { background: none; cursor: default; color: var(--text-secondary); font-size: 12px; }
+.planned small { margin-left: auto; font-size: 10px; color: var(--text-secondary); background: var(--bg-muted); border-radius: 4px; padding: 2px 4px; }
+@media (min-width: 901px) {
+  .planned { border-top: 1px solid var(--border-default); padding-top: 8px; }
+  .planned + .planned { margin-top: -8px; }
+}
+@media (max-width: 900px) {
+  .nav-group { flex-shrink: 0; align-items: center; }
+  .nav-group-label { display: block; padding: 0 4px; white-space: nowrap; }
+  .nav-item { width: auto; }
+}

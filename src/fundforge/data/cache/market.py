@@ -1,9 +1,8 @@
 import logging
-import threading
-import time
 
 import requests
-import urllib3
+
+from .queries import QueryCache
 
 try:
     from curl_cffi import requests as curl_requests
@@ -13,7 +12,6 @@ except ImportError:
     CURL_CFFI_AVAILABLE = False
     curl_requests = None
 
-urllib3.disable_warnings()
 logger = logging.getLogger(__name__)
 
 
@@ -21,8 +19,7 @@ class MarketClient:
     """共享行情请求与缓存"""
 
     # 内存缓存（带过期时间）
-    _cache = {}
-    _cache_lock = threading.Lock()
+    _cache = QueryCache()
 
     # 缓存过期时间配置（秒）
     CACHE_TTL = {
@@ -67,18 +64,21 @@ class MarketClient:
                     params=params,
                     headers=headers,
                     timeout=timeout,
-                    verify=False,
+                    verify=True,
                 )
                 response.raise_for_status()
                 return response.json()
             except Exception as exc:
                 errors.append(exc)
+            finally:
+                if session is env_session:
+                    session.close()
 
         # 会话3: curl_cffi 模拟 Chrome 浏览器指纹（绕过反爬检测）
         if CURL_CFFI_AVAILABLE:
             try:
                 response = curl_requests.get(
-                    url, params=params, headers=headers, timeout=timeout, verify=False, impersonate="chrome"
+                    url, params=params, headers=headers, timeout=timeout, verify=True, impersonate="chrome"
                 )
                 response.raise_for_status()
                 return response.json()
@@ -98,22 +98,10 @@ class MarketClient:
         return message[:120]
 
     def _get_cache(self, key: str):
-        """获取缓存数据"""
-        with self._cache_lock:
-            if key in self._cache:
-                data, expire_time = self._cache[key]
-                if time.time() < expire_time:
-                    return data
-        return None
+        return self._cache.get(key)
 
     def _get_stale_cache(self, key: str):
-        """获取已过期缓存，用于外部数据源短暂不可用时兜底展示。"""
-        with self._cache_lock:
-            cached = self._cache.get(key)
-            return cached[0] if cached else None
+        return self._cache.get(key, allow_stale=True)
 
     def _set_cache(self, key: str, data, ttl_key: str):
-        """设置缓存数据"""
-        with self._cache_lock:
-            ttl = self.CACHE_TTL.get(ttl_key, 60)
-            self._cache[key] = (data, time.time() + ttl)
+        self._cache.put(key, data, self.CACHE_TTL.get(ttl_key, 60))

@@ -15,7 +15,7 @@ class MemoryCache {
   private readonly maxEntries: number;
 
   constructor(maxEntries: number = 2000) {
-    this.maxEntries = maxEntries;
+    this.maxEntries = Number.isSafeInteger(maxEntries) && maxEntries > 0 ? maxEntries : 2000;
     this.startCleanup();
   }
 

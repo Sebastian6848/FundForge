@@ -1,5 +1,5 @@
+from fundforge.core.fund_codes import normalize_fund_code
 from fundforge.data.cleaning.series import number as _to_float
-from fundforge.funds.codes import _normalize_fund_code
 
 
 def etf_quotes(limit=500):
@@ -9,7 +9,7 @@ def etf_quotes(limit=500):
     source = "akshare.sina"
     for _, r in frame.head(limit).iterrows():
         yield dict(
-            fund_code=_normalize_fund_code(str(r["代码"])[-6:]),
+            fund_code=normalize_fund_code(str(r["代码"])[-6:]),
             fund_name=r["名称"],
             latest_price=_to_float(r["最新价"]),
             change_amount=_to_float(r["涨跌额"]),

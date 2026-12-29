@@ -1,3 +1,4 @@
+import type { ProviderChainResult } from '../providers/types.js';
 import type { Response } from 'express';
 import type { ApiFailure, ApiSuccess, ResponseMeta, ServiceResult } from '../types/common.js';
 
@@ -58,4 +59,19 @@ function isServiceResult<T>(value: ServiceResult<T> | T): value is ServiceResult
       'stale' in value &&
       'updatedAt' in value
   );
+}
+
+export function toServiceResult<T>(lookup: {
+  value: ProviderChainResult<T>;
+  cached: boolean;
+  updatedAt: Date;
+}): ServiceResult<T> {
+  return {
+    data: lookup.value.data,
+    provider: lookup.value.provider,
+    fallback: lookup.value.fallback,
+    cached: lookup.cached,
+    stale: lookup.value.stale,
+    updatedAt: lookup.updatedAt,
+  };
 }

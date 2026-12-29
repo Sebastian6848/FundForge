@@ -38,7 +38,6 @@ class DataServiceClient:
             base_url or os.getenv("DATA_SERVICE_BASE_URL") or "http://localhost:3100/api"
         ).rstrip("/")
         self.timeout = timeout if timeout is not None else float(os.getenv("DATA_SERVICE_TIMEOUT", "5"))
-        self.session = requests.Session()
 
     def get_fund_estimates(self, codes: Iterable[str]) -> Dict[str, Any]:
         codes_value = ",".join(str(code) for code in codes)
@@ -89,7 +88,7 @@ class DataServiceClient:
         url = f"{self.base_url}{path}"
         effective_timeout = timeout if timeout is not None else self.timeout
         try:
-            response = self.session.get(url, params=params, timeout=effective_timeout)
+            response = requests.get(url, params=params, timeout=effective_timeout)
         except requests.RequestException as exc:
             raise DataServiceError(
                 message=str(exc),

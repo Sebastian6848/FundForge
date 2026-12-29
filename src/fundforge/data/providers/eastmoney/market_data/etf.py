@@ -2,8 +2,8 @@ from datetime import datetime
 
 import requests
 
+from fundforge.core.fund_codes import normalize_fund_code
 from fundforge.data.cleaning.series import number as _to_float
-from fundforge.funds.codes import _normalize_fund_code
 
 
 def _parse_etf_trade_time(value):
@@ -53,7 +53,7 @@ def etf_quotes(limit=500):
         raise ValueError("empty ETF quotes")
     for row in rows[:limit]:
         yield dict(
-            fund_code=_normalize_fund_code(row.get("f12")),
+            fund_code=normalize_fund_code(row.get("f12")),
             fund_name=row.get("f14"),
             latest_price=_to_float(row.get("f2")),
             iopv=_to_float(row.get("f441")),

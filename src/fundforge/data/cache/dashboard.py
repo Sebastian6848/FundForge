@@ -1,17 +1,21 @@
 """Coalesce concurrent requests for the same dashboard feed."""
 
 import logging
-from functools import lru_cache
 from threading import Lock
+from weakref import WeakValueDictionary
 
 from .queries import QueryCache
 
 _cache = QueryCache()
+_last = QueryCache()
+_locks = WeakValueDictionary()
+_guard = Lock()
 
 
-@lru_cache(maxsize=80)
 def _lock(key):
-    return Lock()
+    # Callers hold a strong reference while waiting or fetching.
+    with _guard:
+        return _locks.setdefault(key, Lock())
 
 
 def read(key, fetch, ttl=60):
@@ -27,8 +31,8 @@ def read(key, fetch, ttl=60):
         if value:
             result = value, False
             _cache.put(key, result, ttl)
-            _cache.put(("last", key), value, 86400)
+            _last.put(key, value, 86400)
             return result
-        result = _cache.get(("last", key)), True
+        result = _last.get(key), True
         _cache.put(key, result, 20)
         return result

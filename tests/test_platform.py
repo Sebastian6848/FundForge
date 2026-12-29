@@ -13,7 +13,7 @@ from apps.api import dependencies
 from apps.api.main import create_app
 from fundforge import FundForge
 from fundforge.core.errors import ServiceError
-from fundforge.data import gateway
+from fundforge.data.funds import detail_sources, nav
 from fundforge.data.pipelines import valuation
 from fundforge.infrastructure.database.models import Base, FundTrend
 
@@ -97,7 +97,7 @@ def test_sdk_import_does_not_load_web():
 
 
 def test_sdk_pipeline_without_web(sessions, monkeypatch):
-    monkeypatch.setattr(gateway.fund_api, 'get_fund_data', sample)
+    monkeypatch.setattr(detail_sources.fund_api, 'get_fund_data', sample)
     ff = FundForge(sessions)
     for code in ('000001', '000002'):
         ff.get_detail(code, source='legacy')
@@ -111,7 +111,7 @@ def test_sdk_pipeline_without_web(sessions, monkeypatch):
 
 def test_snapshot_matches_displayed_detail(client, sessions, monkeypatch):
     upstream = Mock(return_value=dict(sample('000001'), _data_source={'mode': 'data_service'}))
-    monkeypatch.setattr(gateway, '_get_fund_detail_from_data_service', upstream)
+    monkeypatch.setattr(detail_sources, 'bridge_detail', upstream)
     detail = client.get('/api/fund/000001?source=data_service').json
     snapshot = detail['_snapshot']['id']
     sdk = FundForge(sessions)
@@ -123,15 +123,15 @@ def test_snapshot_matches_displayed_detail(client, sessions, monkeypatch):
 
 
 def test_auto_records_quality_failure(client, monkeypatch):
-    monkeypatch.setattr(gateway, '_get_fund_detail_from_data_service', lambda code: {})
-    monkeypatch.setattr(gateway.fund_api, 'get_fund_data', sample)
+    monkeypatch.setattr(detail_sources, 'bridge_detail', lambda code: {})
+    monkeypatch.setattr(detail_sources.fund_api, 'get_fund_data', sample)
     detail = client.get('/api/fund/000001?source=auto').json
     assert detail['_snapshot']['provider'] == 'legacy'
     assert 'basic_info.fund_name missing' in detail['_data_source']['quality_issues']
 
 
 def test_backtest_uses_pinned_data(sessions, monkeypatch):
-    monkeypatch.setattr(gateway.fund_api, 'get_fund_data', sample)
+    monkeypatch.setattr(detail_sources.fund_api, 'get_fund_data', sample)
     ff = FundForge(sessions)
     detail = ff.get_detail('000001', source='legacy')
     with sessions() as db:
@@ -170,7 +170,7 @@ def test_expired_snapshot_never_refetches(client, sessions, monkeypatch):
 
     from fundforge.infrastructure.database.models import FundDetailSnapshot
 
-    monkeypatch.setattr(gateway.fund_api, 'get_fund_data', sample)
+    monkeypatch.setattr(detail_sources.fund_api, 'get_fund_data', sample)
     detail = client.get('/api/fund/000001?source=legacy').json
     with sessions() as db:
         db.query(FundDetailSnapshot).one().created_at = datetime(2000, 1, 1)
@@ -203,7 +203,7 @@ def test_explicit_bridge_failure_is_json(client, monkeypatch):
     from fundforge.data.providers.data_bridge.client import DataServiceError
 
     upstream = Mock(side_effect=DataServiceError('unavailable', status_code=503))
-    monkeypatch.setattr(gateway, "_get_fund_detail_from_data_service", upstream)
+    monkeypatch.setattr(detail_sources, "bridge_detail", upstream)
     response = client.get("/api/fund/000001?source=data_service")
     assert response.status_code == 503
     assert response.json["error"] == "unavailable"
@@ -225,7 +225,7 @@ def test_sector_rank_before_open_and_weekends(client, monkeypatch, tmp_path, now
     monkeypatch.setattr(
         provider,
         "_get_boards_akshare",
-        lambda size: [{"name": "测试板块", "changePercent": 2.5, "mainNetInflow": 150000000}],
+        lambda size: ([{"name": "测试板块", "changePercent": 2.5, "mainNetInflow": 150000000}], "ths"),
     )
     monkeypatch.setattr(overview, "get_market_data_service", lambda: provider)
     result = client.get("/api/market/sectors").json
@@ -246,10 +246,10 @@ def test_research_etf_outage_retries_online_without_snapshot(client, monkeypatch
 
 
 def test_pinned_nav_shared_by_sdk_and_http(client, sessions, monkeypatch):
-    monkeypatch.setattr(gateway.fund_api, "get_fund_data", sample)
+    monkeypatch.setattr(detail_sources.fund_api, "get_fund_data", sample)
     sdk = FundForge(sessions)
     snapshot = sdk.get_detail("000001")["_snapshot"]["id"]
-    monkeypatch.setattr(gateway.nav, "bridge_nav", lambda *_: pytest.fail("unexpected network"))
+    monkeypatch.setattr(nav, "bridge_nav", lambda *_: pytest.fail("unexpected network"))
     result = sdk.nav_history("000001", "20240102", "20240104", snapshot)
     response = client.get(
         "/api/fund/000001/nav-history",
@@ -309,3 +309,49 @@ def test_research_overlap_uses_one_provider_and_matches_share_codes(client, monk
         {'success': True, 'source': 'ths'}, {'success': False},
     ]))
     assert client.get(url).status_code == 503
+
+
+@pytest.mark.parametrize("path", ["/api/watchlist", "/api/backtest/strategy", "/api/backtest/fixed-investment"])
+def test_writes_require_same_origin_and_object(client, path):
+    assert client.post(path, headers={"Origin": "https://example.org"}, json={}).status_code == 403
+    response = client.post(path, headers={"Origin": "http://localhost"}, json=["invalid"])
+    assert response.status_code == 400 and response.json["error"]
+    assert client.get("/api/not-a-route").is_json
+
+
+def test_estimate_duplicate_preserves_outer_writes(sessions, monkeypatch):
+    from fundforge.infrastructure.database.models import FundEstimate
+
+    with sessions() as db:
+        db.add(FundEstimate(fund_code="000001", name="原名称"))
+        db.commit()
+        db.add(FundTrend(fund_code="000001", net_worth_trend_json="[]"))
+        # Simulate the first lookup missing an estimate that exists by INSERT time.
+        query_type = type(db.query(FundEstimate))
+        first = query_type.first
+        missed = False
+
+        def lookup(query):
+            nonlocal missed
+            if not missed:
+                missed = True
+                return None
+            return first(query)
+
+        monkeypatch.setattr(query_type, "first", lookup)
+        valuation._upsert_fund_estimate(db, "000001", name="新名称")
+        db.commit()
+        assert db.query(FundTrend).one().fund_code == "000001"
+        assert db.query(FundEstimate).one().name == "新名称"
+
+
+def test_sector_missing_values_and_limit(monkeypatch):
+    from fundforge.data.markets import overview
+    from fundforge.data.markets.sectors import _format_board
+
+    monkeypatch.setattr(overview.bridge, "sectors", lambda: [{"name": "A"}, {"name": "B"}])
+    assert overview.sector_rows(1) == [{"name": "A"}]
+    assert _format_board({})["raw_main_inflow"] is None
+    assert _format_board({"changePercent": 0})["change_pct"] == "0%"
+    assert overview._fmt_pct(None) is None
+    assert overview._fmt_pct(0) == "+0.00%"

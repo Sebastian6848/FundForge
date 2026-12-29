@@ -9,7 +9,7 @@
     <script>
       (function () {
         try {
-          var saved = localStorage.getItem('gofundbot-theme');
+          var saved = localStorage.getItem('fundforge-theme') || localStorage.getItem('gofundbot-theme');
           var theme = saved === 'dark' ? 'dark' : 'light';
           document.documentElement.setAttribute('data-theme', theme);
         } catch (e) {

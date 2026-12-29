@@ -162,11 +162,6 @@ export function toNullableString(value: unknown): string | null {
   return value == null || value === '' ? null : String(value);
 }
 
-export function toNumberValue(value: unknown): number {
-  const num = Number(value);
-  return Number.isFinite(num) ? num : 0;
-}
-
 export function toNullableNumber(value: unknown): number | null {
   if (value == null || value === '') {
     return null;

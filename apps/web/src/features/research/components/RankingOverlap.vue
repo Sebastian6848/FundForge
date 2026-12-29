@@ -6,11 +6,13 @@ import SegmentedControl from '../../../shared/components/SegmentedControl.vue'
 const emit = defineEmits(['view-fund'])
 const categories = { gp: '股票型', hh: '混合型', zs: '指数型', zq: '债券型', qdii: 'QDII', fof: 'FOF' }
 const periods = { '1m': '近1月', '3m': '近3月', '6m': '近半年' }
-const category = ref('gp')
+const category = defineModel('category')
+const props = defineProps({ revision: Number })
 const period = ref('1m')
 const { board, loading, error, cachedAt, refresh } = useResearchBoard(
   () => ['overlap', category.value, period.value]
 )
+watch(() => props.revision, () => refresh.value++)
 const mode = ref('both')
 const lists = computed(() => {
   const groups = { both: [], short: [], annual: [] }
@@ -31,11 +33,11 @@ const tone = value => value > 0 ? 'up' : value < 0 ? 'down' : ''
 </script>
 
 <template>
-  <div class="study">
+  <div class="study ui-card panel">
     <header>
       <div>
-        <h3>哪些基金在长短两个周期都排进前 100？</h3>
-        <p>比较同一来源的分类收益榜，按份额代码匹配。榜外或无有效收益均不计入该期。</p>
+        <h3>榜单交集 · {{ categories[category] }}前 100</h3>
+        <p>按份额代码匹配两期榜单，未入榜不代表亏损。</p>
       </div>
       <div class="controls">
         <select v-model="category" class="ui-btn" aria-label="基金类型">

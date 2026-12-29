@@ -43,7 +43,6 @@ def _strategy_double_down(index, point, state, trades, signals, fee_rate, params
 
 
 def _strategy_double_down_plan(index, point, state, trades, signals, fee_rate, params, ctx):
-    fee_rate = 0
     annual_capital = max(_num(params, "annual_plan_capital", 12000), 0)
     min_interval_days = max(int(_num(params, "min_trade_interval_days", 12)), 6)
     future_years = max(int(_num(params, "future_years", 2)), 0)

@@ -14,6 +14,10 @@ if errorlevel 1 (
 ) else (
   uv sync --frozen --inexact || goto :failed
 )
+set "API_PORT="
+for /f %%P in ('.venv\Scripts\python.exe scripts\dev\api_port.py') do set "API_PORT=%%P"
+if not defined API_PORT goto :failed
+set "FLASK_PORT=%API_PORT%"
 for %%D in (services\data-bridge apps\web) do (
   pushd "%%D" || goto :failed
   call npm ci || goto :failed
@@ -24,14 +28,10 @@ for %%D in (. services\data-bridge) do (
     copy "%%D\.env.example" "%%D\.env" >nul || goto :failed
   )
 )
-set "API_PORT="
-for /f %%P in ('.venv\Scripts\python.exe scripts\dev\api_port.py') do set "API_PORT=%%P"
-if not defined API_PORT goto :failed
-set "FLASK_PORT=%API_PORT%"
-echo Web http://localhost:5173  API http://127.0.0.1:%FLASK_PORT%
-start "FundForge API" .venv\Scripts\python.exe -m apps.api.server
+call npm --prefix apps\web run build || goto :failed
+echo FundForge http://localhost:%FLASK_PORT%
 start "FundForge Data Bridge" /d "services\data-bridge" cmd /k npm run dev
-start "FundForge Web" /d "apps\web" cmd /k npm run dev -- --strictPort
+.venv\Scripts\python.exe -m apps.api.server
 exit /b 0
 :failed
 pause

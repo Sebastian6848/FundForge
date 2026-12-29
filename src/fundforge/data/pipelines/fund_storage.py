@@ -4,11 +4,11 @@ from sqlalchemy.orm import Session
 
 from fundforge.core.json import _json_loads
 from fundforge.data.cache.disclosures import cached_report
-from fundforge.data.pipelines.valuation import _estimate_is_after_nav, _value_to_string
-from fundforge.funds.industry import (
+from fundforge.data.pipelines.industry import (
     _enhance_portfolio_industries,
     _upsert_fund_industry_tag,
 )
+from fundforge.data.pipelines.valuation import _estimate_is_after_nav, _value_to_string
 from fundforge.infrastructure.database.models import (
     FundBasicInfo,
     FundEstimate,

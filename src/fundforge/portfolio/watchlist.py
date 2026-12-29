@@ -1,6 +1,8 @@
 import json
+import logging
 
 from fundforge.core.errors import ServiceError
+from fundforge.core.fund_codes import normalize_fund_code
 from fundforge.data.gateway import gateway
 from fundforge.data.pipelines.valuation import (
     _estimate_is_after_nav,
@@ -9,7 +11,6 @@ from fundforge.data.pipelines.valuation import (
     _upsert_fund_estimate,
     _value_to_string,
 )
-from fundforge.funds.codes import _normalize_fund_code
 from fundforge.infrastructure.database.models import (
     FundEstimate,
     FundTrend,
@@ -17,6 +18,8 @@ from fundforge.infrastructure.database.models import (
     FundWatchlistGroup,
 )
 from fundforge.infrastructure.database.session import SessionLocal
+
+logger = logging.getLogger(__name__)
 
 
 def get_watchlist(db):
@@ -26,7 +29,13 @@ def get_watchlist(db):
     groups = db.query(FundWatchlistGroup).order_by(FundWatchlistGroup.sort_order).all()
 
     # 获取所有基金
-    watchlist = db.query(FundWatchlist).order_by(FundWatchlist.sort_order).all()
+    watchlist = (
+        db.query(FundWatchlist, FundEstimate, FundTrend.net_worth_trend_json)
+        .outerjoin(FundEstimate, FundEstimate.fund_code == FundWatchlist.fund_code)
+        .outerjoin(FundTrend, FundTrend.fund_code == FundWatchlist.fund_code)
+        .order_by(FundWatchlist.sort_order)
+        .all()
+    )
 
     # 构建分组数据
     groups_data = []
@@ -35,8 +44,7 @@ def get_watchlist(db):
 
     # 构建基金数据
     funds_data = []
-    for item in watchlist:
-        estimate = db.query(FundEstimate).filter(FundEstimate.fund_code == item.fund_code).first()
+    for item, estimate, trend_json in watchlist:
 
         net_worth = estimate.net_worth if estimate else None
         net_worth_date = estimate.net_worth_date if estimate else None
@@ -45,9 +53,8 @@ def get_watchlist(db):
         # 兜底：FundTrend 存储 pingzhongdata 的净值走势 JSON，
         # 解析取最新净值，如果比 FundEstimate (fundgz) 更新就覆盖
         try:
-            trend = db.query(FundTrend).filter(FundTrend.fund_code == item.fund_code).first()
-            if trend and trend.net_worth_trend_json:
-                trend_data = json.loads(trend.net_worth_trend_json)
+            if trend_json:
+                trend_data = json.loads(trend_json)
                 if isinstance(trend_data, list) and trend_data:
                     last = trend_data[-1]
                     if isinstance(last, dict):
@@ -86,15 +93,15 @@ def get_watchlist(db):
 
 
 def check_watchlist(db, fund_code):
-    fund_code = _normalize_fund_code(fund_code)
+    fund_code = normalize_fund_code(fund_code)
     """检查基金是否在自选列表中"""
     exists = db.query(FundWatchlist).filter(FundWatchlist.fund_code == fund_code).first() is not None
     return {'in_watchlist': exists}
 
 
-def add_to_watchlist(db, data):
+def add_to_watchlist(db, data, *, session_factory=None):
     """添加基金到自选列表"""
-    fund_code = _normalize_fund_code(data.get('fund_code'))
+    fund_code = normalize_fund_code(data.get('fund_code'))
     fund_name = data.get('fund_name', '')
     fund_type = data.get('fund_type', '')
     group_id = data.get('group_id')  # 可选的分组ID
@@ -137,14 +144,14 @@ def add_to_watchlist(db, data):
         db.commit()
         if not estimate_result:
             try:
-                estimate_db = SessionLocal()
+                estimate_db = (session_factory or SessionLocal)()
                 try:
                     estimate_result = gateway.refresh_estimate(estimate_db, fund_code)
                     estimate_db.commit()
                 finally:
                     estimate_db.close()
             except Exception as estimate_exc:
-                print(f"add watchlist: initial estimate refresh failed for {fund_code}: {estimate_exc}")
+                logger.warning(f"add watchlist: initial estimate refresh failed for {fund_code}: {estimate_exc}")
         return {
             'message': 'Fund added to watchlist',
             'fund_code': fund_code,
@@ -157,7 +164,7 @@ def add_to_watchlist(db, data):
 
 
 def remove_from_watchlist(db, fund_code):
-    fund_code = _normalize_fund_code(fund_code)
+    fund_code = normalize_fund_code(fund_code)
     """从自选列表移除基金"""
 
     item = db.query(FundWatchlist).filter(FundWatchlist.fund_code == fund_code).first()
@@ -175,7 +182,7 @@ def remove_from_watchlist(db, fund_code):
 
 def batch_delete_from_watchlist(db, data):
     """批量删除自选基金"""
-    fund_codes = [_normalize_fund_code(code) for code in data.get('fund_codes', [])]
+    fund_codes = [normalize_fund_code(code) for code in data.get('fund_codes', [])]
 
     if not fund_codes:
         raise ServiceError({'error': 'Fund codes are required'}, 400)
@@ -208,7 +215,7 @@ def reorder_watchlist(db, data):
 
     try:
         for index, fund_code in enumerate(order):
-            fund_code = _normalize_fund_code(fund_code)
+            fund_code = normalize_fund_code(fund_code)
             update_data = {'sort_order': index}
             if group_id is not None:
                 update_data['group_id'] = group_id if group_id > 0 else None
@@ -314,7 +321,7 @@ def reorder_groups(db, data):
 
 def move_fund_to_group(db, data):
     """移动基金到指定分组"""
-    fund_code = _normalize_fund_code(data.get('fund_code'))
+    fund_code = normalize_fund_code(data.get('fund_code'))
     group_id = data.get('group_id')  # None 或 0 表示移到未分组
 
     if not fund_code:
@@ -360,10 +367,10 @@ def refresh_watchlist_estimates(db):
                 failed_count += 1
         except Exception as e:
             # 单个基金失败不影响其他
-            print(f"刷新 {fund_code} 估值失败: {e}")
+            logger.warning(f"刷新 {fund_code} 估值失败: {e}")
             failed_count += 1
 
-    print(
+    logger.info(
         "refresh_watchlist_estimates: "
         f"updated={updated_count}, failed={failed_count}, total={len(fund_codes)}"
     )

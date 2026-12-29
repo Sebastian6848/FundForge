@@ -16,7 +16,7 @@ from unittest.mock import patch
 from fundforge.infrastructure.database.session import init_db
 from fundforge.infrastructure.cache.fund_list import FundListCache
 from fundforge.data.providers.eastmoney.fund.funds import FundAPI
-from fundforge.data.cache.stocks import StockService
+from fundforge.data.cache.stocks import StockCache
 from fundforge.data.markets.sectors import MarketDataService
 
 init_db()
@@ -27,8 +27,8 @@ with patch.object(FundListCache, '_auto_refresh_if_stale'):
     assert FundListCache().fund_list == funds.fund_list
     assert FundAPI()._load_fund_type_cache()['000001'] == '混合型'
 
-with patch.object(StockService, '_load_data'):
-    stocks = StockService()
+with patch.object(StockCache, '_load_data'):
+    stocks = StockCache(dict)
     stocks.stock_details = {'000001': {'name': '示例'}}
     stocks._save_to_cache()
     stocks.stock_details = {}
@@ -52,3 +52,16 @@ assert market._load_sector_cache(1)['data'][0]['name'] == '板块'
         "sector_rank.json",
     }
     assert not (tmp_path / "data").exists()
+
+
+def test_failed_cache_write_preserves_previous_file(tmp_path):
+    import pytest
+
+    from fundforge.infrastructure.cache.files import write_json
+
+    path = tmp_path / "cache.json"
+    write_json(path, [1])
+    with pytest.raises(TypeError):
+        write_json(path, [object()])
+    assert path.read_text() == "[1]"
+    assert list(tmp_path.iterdir()) == [path]

@@ -16,7 +16,6 @@ import time
 from typing import Any, Dict, Optional
 
 import requests
-import urllib3
 
 from .errors import (
     BadResponseError,
@@ -25,8 +24,6 @@ from .errors import (
     RequestTimeoutError,
 )
 from .errors import ConnectionError as MDConnectionError
-
-urllib3.disable_warnings()
 
 logger = logging.getLogger(__name__)
 
@@ -62,7 +59,7 @@ def get(
     referer: Optional[str] = None,
     timeout: int = DEFAULT_TIMEOUT,
     max_retries: int = DEFAULT_MAX_RETRIES,
-    verify: bool = False,
+    verify: bool = True,
     impersonate: Optional[str] = None,
 ) -> requests.Response:
     """
@@ -120,8 +117,10 @@ def get(
             except Exception as exc:
                 short = _short_reason(exc)
                 errors.append(f"{label}:{short}")
-                if attempt < max_retries:
-                    time.sleep(min(2**attempt, 4))
+            finally:
+                session.close()
+        if attempt < max_retries:
+            time.sleep(min(2**attempt, 4))
 
     # 所有尝试均失败 → 归一化错误
     raise _normalize_error(errors)

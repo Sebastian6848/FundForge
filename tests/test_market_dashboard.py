@@ -20,6 +20,7 @@ from fundforge.infrastructure.http import rss
 @pytest.fixture(autouse=True)
 def isolated(monkeypatch):
     monkeypatch.setattr(dashboard, "_cache", QueryCache())
+    monkeypatch.setattr(dashboard, "_last", QueryCache())
 
 
 def test_sessions():

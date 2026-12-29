@@ -64,3 +64,4 @@ GET /api/fund/institutional-holdings
 GET /api/ledgers
 POST /api/ledgers
 GET /api/ledgers/<int:ledger_id>
+GET /api/research/pulse

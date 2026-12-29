@@ -7,9 +7,9 @@ from sqlalchemy.orm import Session
 
 from fundforge.analytics.risk import calculate_risk_metrics
 from fundforge.backtesting.service import run_backtest
+from fundforge.core.fund_codes import normalize_fund_code
 from fundforge.data.cache.snapshots import read_snapshot
 from fundforge.data.gateway import gateway
-from fundforge.funds.codes import _normalize_fund_code
 from fundforge.infrastructure.database.session import SessionLocal, init_db
 
 
@@ -37,10 +37,60 @@ class FundForge:
     stock_intraday = staticmethod(gateway.stock_intraday)
     kline = staticmethod(gateway.kline)
 
+    market_pulse = staticmethod(gateway.market_pulse)
+    market_sessions = staticmethod(gateway.market_sessions)
+    world_market = staticmethod(gateway.world_market)
+    market_heatmap = staticmethod(gateway.market_heatmap)
+    market_trends = staticmethod(gateway.market_trends)
+    world_news = staticmethod(gateway.world_news)
+    market_overview = staticmethod(gateway.market_overview)
+    news = staticmethod(gateway.news)
+    sectors = staticmethod(gateway.sectors)
+    constituents = staticmethod(gateway.constituents)
+    market_index = staticmethod(gateway.market_index)
+    gold = staticmethod(gateway.gold)
+    gold_history = staticmethod(gateway.gold_history)
+    trading_volume = staticmethod(gateway.trading_volume)
+    intraday = staticmethod(gateway.intraday)
+
     @staticmethod
     def fund_estimate(code: str) -> dict:
         """Tiantian Fund intraday estimate and published unit NAV."""
-        return gateway.fund_estimate(_normalize_fund_code(code)) or {}
+        return gateway.fund_estimate(normalize_fund_code(code)) or {}
+
+    def watchlist(self) -> dict:
+        from fundforge.portfolio.watchlist import get_watchlist
+
+        with self.sessions() as db:
+            return get_watchlist(db)
+
+    def update_watchlist(self, action: str, params: dict) -> dict:
+        """With consent, add (fund_code, fund_name), remove (fund_codes), move (fund_code, group_id),
+        reorder (order of codes), create_group (name), rename_group (group_id, name),
+        delete_group (group_id), reorder_groups (order of IDs), or refresh (empty params).
+        """
+        from fundforge.core.errors import ServiceError
+        from fundforge.portfolio import watchlist
+
+        with self.sessions() as db:
+            if action == "add":
+                return watchlist.add_to_watchlist(db, params, session_factory=self.sessions)
+            if action == "refresh":
+                return watchlist.refresh_watchlist_estimates(db)
+            if action == "rename_group":
+                return watchlist.update_group(db, params["group_id"], params)
+            if action == "delete_group":
+                return watchlist.delete_group(db, params["group_id"])
+            handlers = {
+                "remove": watchlist.batch_delete_from_watchlist,
+                "move": watchlist.move_fund_to_group,
+                "reorder": watchlist.reorder_watchlist,
+                "create_group": watchlist.create_group,
+                "reorder_groups": watchlist.reorder_groups,
+            }
+            if action not in handlers:
+                raise ServiceError({"error": "Unknown watchlist action"}, 400)
+            return handlers[action](db, params)
 
     def list_ledgers(self) -> dict:
         from fundforge.portfolio.ledgers import list_ledgers
@@ -94,7 +144,7 @@ class FundForge:
 
     def snapshot(self, fund_code: str, snapshot_id: str) -> dict:
         with self.sessions() as db:
-            return read_snapshot(db, _normalize_fund_code(fund_code), snapshot_id)
+            return read_snapshot(db, normalize_fund_code(fund_code), snapshot_id)
 
     def compare(self, fund_codes: Iterable[str], *, refresh: bool = False) -> dict:
         if isinstance(fund_codes, str):
@@ -102,7 +152,7 @@ class FundForge:
         with self.sessions() as db:
             return {
                 code: self.data.compare_data(db, code, refresh)
-                for code in dict.fromkeys(map(_normalize_fund_code, fund_codes))
+                for code in dict.fromkeys(map(normalize_fund_code, fund_codes))
             }
 
     def backtest(
@@ -122,7 +172,7 @@ class FundForge:
             return run_backtest(
                 db,
                 {
-                    'fund_code': _normalize_fund_code(fund_code),
+                    'fund_code': normalize_fund_code(fund_code),
                     'start_date': start_date,
                     'end_date': end_date,
                     'strategy_type': strategy_type,

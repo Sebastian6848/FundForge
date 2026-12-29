@@ -69,3 +69,6 @@ def save_sections(db, code, data):
                 record = model(fund_code=code)
                 db.add(record)
             setattr(record, key + "_json", _json_dumps(section))
+            # Identical JSON does not trigger SQLAlchemy onupdate.
+            if key == "net_worth_trend" or model is FundExtraData:
+                record.updated_time = datetime.now()

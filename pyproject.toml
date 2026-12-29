@@ -14,7 +14,6 @@ dependencies = [
     "curl-cffi>=0.5",
     "exchange-calendars>=4.13.4",
     "flask>=3.1,<4",
-    "flask-cors>=5",
     "python-dotenv>=1",
     "requests>=2.32",
     "sqlalchemy>=2.0.25,<3",

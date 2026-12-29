@@ -107,6 +107,7 @@
 </template>
 
 <script>
+import { useWatchlist } from '../../../watchlist/store'
 import { fundAPI } from '../../api'
 import { watchlistAPI } from '../../../watchlist/api'
 
@@ -236,9 +237,6 @@ export default {
         if (this.isInWatchlist) {
           await watchlistAPI.removeFromWatchlist(this.fundCode)
           this.isInWatchlist = false
-          window.dispatchEvent(new CustomEvent('watchlist-updated', {
-            detail: { fundCode: this.fundCode, action: 'remove' }
-          }))
         } else {
           const fundName = this.fundInfo?.name || this.fundInfo?.fund_name || this.fundCode
           const fundType = this.fundInfo?.fund_type || ''
@@ -251,10 +249,8 @@ export default {
             estimate_time: this.fundInfo?.gztime
           })
           this.isInWatchlist = true
-          window.dispatchEvent(new CustomEvent('watchlist-updated', {
-            detail: { fundCode: this.fundCode, action: 'add' }
-          }))
         }
+        useWatchlist().loadWatchlist()
       } catch (error) {
         console.error('操作自选失败:', error)
         if (error.response?.status === 409) {

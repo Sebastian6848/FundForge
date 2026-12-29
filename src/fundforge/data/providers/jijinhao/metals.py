@@ -75,7 +75,7 @@ class MetalsClient(MarketClient):
             url = "https://api.jijinhao.com/quoteCenter/realTime.htm"
             params = {"codes": ",".join(SPOT | RETAIL), "_": str(int(time.time() * 1000))}
 
-            response = requests.get(url, headers=headers, params=params, timeout=10, verify=False)
+            response = requests.get(url, headers=headers, params=params, timeout=10, verify=True)
             raw = response.text.replace("var quote_json = ", "")
             result = parse_spot(json.loads(raw))
             if not result:
@@ -134,12 +134,12 @@ class MetalsClient(MarketClient):
                 "currentPage": "1",
                 "_": int(time.time() * 1000),
             }
-            response = requests.get(url, headers=headers, params=params, timeout=10, verify=False)
+            response = requests.get(url, headers=headers, params=params, timeout=10, verify=True)
             data1 = json.loads(response.text.replace("var quote_json = ", ""))["data"]
 
             # 周大福金价
             params["code"] = "JO_42660"
-            response = requests.get(url, headers=headers, params=params, timeout=10, verify=False)
+            response = requests.get(url, headers=headers, params=params, timeout=10, verify=True)
             data2 = json.loads(response.text.replace("var quote_json = ", ""))["data"]
 
             result = []

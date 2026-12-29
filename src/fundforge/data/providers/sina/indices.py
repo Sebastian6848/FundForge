@@ -7,6 +7,8 @@ import requests
 
 from fundforge.data.cache.market import MarketClient
 
+logger = logging.getLogger(__name__)
+
 
 class IndexClient(MarketClient):
     def get_market_index(self) -> dict:
@@ -74,7 +76,7 @@ class IndexClient(MarketClient):
                 "Referer": "https://finance.sina.com.cn/",
                 "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
             }
-            response = self.session.get(url, headers=headers, timeout=8, verify=False)
+            response = self.session.get(url, headers=headers, timeout=8, verify=True)
             response.raise_for_status()
             response.encoding = "gbk"  # Sina 返回 GBK 编码，必须显式设置
             text = response.text
@@ -219,7 +221,7 @@ class IndexClient(MarketClient):
                 )
             return result
         except Exception as e:
-            print(f"Error fetching sina intraday for {code}: {e}")
+            logger.warning(f"Error fetching sina intraday for {code}: {e}")
             return []
 
     def get_indices_intraday(self) -> dict:
@@ -251,7 +253,7 @@ class IndexClient(MarketClient):
                 try:
                     intraday[key] = future.result(timeout=5)
                 except Exception as e:
-                    print(f"Error fetching intraday index {key}: {e}")
+                    logger.warning(f"Error fetching intraday index {key}: {e}")
 
         data = {
             "success": True,

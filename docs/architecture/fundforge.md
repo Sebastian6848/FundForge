@@ -7,13 +7,13 @@
 | 要改的功能 | 主要位置 | 对应测试 |
 | --- | --- | --- |
 | 基金详情和快照 | `data/pipelines/detail.py`、`data/gateway.py`、`data/cache/snapshots.py`、`application/funds.py` | `tests/test_platform.py` |
-| 行业标签、持仓归属 | `funds/industry.py`、`analytics/exposure.py` | `tests/test_fund_industry_classification.py` |
+| 行业标签、持仓归属 | `data/pipelines/industry.py`、`analytics/fund_industry.py` | `tests/test_fund_industry_classification.py` |
 | 风险指标 | `analytics/risk.py` | `tests/test_platform.py` |
 | 回测和策略 | `backtesting/engine.py`、`backtesting/strategies/` | `tests/test_backtest_engine.py` |
 | 自选、分组和估值 | `portfolio/`、`data/pipelines/valuation.py` | `tests/test_platform.py` |
 | 市场行情、快讯与投研 | `market/`、`data/markets/market.py`、`application/research.py` | `tests/test_platform.py` |
 
-表中业务路径相对于 `src/fundforge/`。Web 端从 `apps/web/src/app/router.ts` 查页面，从 `features/<业务>/api.js` 查请求。工作台导航和对比状态由 Pinia 管理。页面使用哈希路由，Flask 仅需提供首页和静态资源。开发时 Vite 按进程环境变量 `FLASK_PORT` 转发 `/api`，默认端口为 5000。`start.sh` 和 `start.bat` 通过 `scripts/dev/api_port.py` 为 Flask 和 Vite 选择同一端口。跨域部署可在构建前配置 `VITE_API_BASE_URL`。
+表中业务路径相对于 `src/fundforge/`。Web 端从 `apps/web/src/app/router.ts` 查页面，从 `features/<业务>/api.js` 查请求。工作台导航和对比状态由 Pinia 管理。页面使用哈希路由。`start.sh` 和 `start.bat` 通过 `scripts/dev/api_port.py` 检查 5176，构建 Vue 后由 Flask 同时提供静态文件和同源 API。监听构建 `npm --prefix apps/web run dev` 只更新 dist 文件。数据服务默认仅在本机 3100 提供接口。
 
 ## 统一金融数据层
 
@@ -203,7 +203,7 @@ metrics = ff.risk_metrics(pinned["net_worth_trend"])
 
 ## 在线投研看板
 
-投研看板在当前标签页用 `sessionStorage` 缓存完整结果。ETF 成交有效 5 分钟，指数主题、分类表现和榜单交集有效 30 分钟。交集按类别和周期隔离。过期先展示再后台更新，页面隐藏时延至可见后更新，满 24 小时弃用。手动刷新可跳过有效期，同一查询复用在途请求。更新失败或数据不完整时保留上次结果和时间。
+投研看板在当前标签页用 `sessionStorage` 缓存完整结果。市场情绪有效 1 分钟，ETF 成交有效 5 分钟，指数主题、分类表现和榜单交集有效 30 分钟。交集按类别和周期隔离。过期先展示再后台更新，页面隐藏时延至可见后更新，满 24 小时弃用。手动刷新可跳过有效期，同一查询复用在途请求。更新失败或数据不完整时保留上次结果和时间。
 
 下表路径以 `/api/research` 开头。接口无需数据库会话，排行用 `fresh=True` 跳过 HTTP 响应缓存，保留上游失败冷却。上游失败时显示缺失的分类或空结果，禁止用历史记录补齐。
 
@@ -211,6 +211,7 @@ metrics = ff.risk_metrics(pinned["net_worth_trend"])
 | --- | --- |
 | `/fund-dashboard`、`/market-stats` | 每类近一年收益前 100 个份额的各期有效收益中位数、近一月正收益占比及来源。前者含分组明细，`limit` 只影响明细 |
 | `/ranking-overlap` | `category=gp/hh/zs/zq/qdii/fof`，`period=1m/3m/6m` 与近一年榜各取前 100，按份额代码匹配，保留各榜名次和净值日。同源两期无法取齐时返回 503 |
+| `/pulse` | `market_pulse` 取上海时间 09:25 起当日及此前共五个交易日。封板率为涨停家数除以涨停与炸板家数之和，分母为零或任一池缺失时为空。行业轮动统计各日涨停家数。股池额外提供连板数、开板次数、触板或封板时刻、成交额与封单额（元）、换手率（%）。大笔买入、卖出、火箭发射与高台跳水各取最新最多 100 条，按时刻倒序合并，时间不含日期。缺失类型见 `missing_events`。 |
 | `/industry-performance` | 指数型年榜前 500 条中可由基金名称识别的主题分组，不能推断实际持仓行业 |
 | `/etf-tracking` | 最多 800 条场内报价，按成交额降序展示，缺失的换手率和折溢价率不补零 |
 | `/dashboard` | SDK、MCP 同用的在线汇总，含分类、主题、ETF。跨期比较单独调用 `FundForge.ranking_overlap` |

@@ -181,7 +181,7 @@ export class EastMoneyMarketProvider implements MarketProvider {
 
     const respData = await fetchJson(`${url}?${params.toString()}`);
     const dataNode = (respData.data ?? respData) as Record<string, unknown>;
-    return toString(dataNode.f57 ?? dataNode.f58 ?? null);
+    return toString(dataNode.f58 ?? null);
   }
 
   private async fetchSectorConstituentsRaw(code: string): Promise<Record<string, unknown>[]> {

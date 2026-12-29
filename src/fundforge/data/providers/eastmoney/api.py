@@ -1,26 +1,41 @@
 """Public eastmoney capabilities."""
 
-from .equity import prices as prices
-from .equity import statements as statements
-from .equity.prices import eastmoney_hk_bars as eastmoney_hk_bars
-from .equity.prices import eastmoney_quote as eastmoney_quote
-from .equity.search import search as search
-from .fund import catalog as catalog
+from .equity import prices, statements
+from .equity.prices import eastmoney_hk_bars, eastmoney_quote
+from .equity.search import search
+from .fund import catalog, research
 from .fund import estimates as _estimates
-from .fund import research as research
-from .fund.estimates import fundgz as fundgz
-from .fund.estimates import trend_estimate as trend_estimate
-from .fund.funds import fund_api as fund_api
-from .fund.nav import akshare_nav as akshare_nav
-from .fund.nav import eastmoney_nav as eastmoney_nav
-from .fund.public import eastmoney_holdings as eastmoney_holdings
-from .fund.public import is_income as is_income
-from .fund.public import money_market as money_market
-from .fund.public import trading as trading
-from .fund.rankings import eastmoney_page as eastmoney_page
-from .market_data import etf as etf
-from .market_data import market as market
-from .market_data import news as news
-from .market_data import sectors as sectors
+from .fund.estimates import fundgz, trend_estimate
+from .fund.funds import fund_api
+from .fund.nav import akshare_nav, eastmoney_nav
+from .fund.public import eastmoney_holdings, is_income, money_market, trading
+from .fund.rankings import eastmoney_page
+from .market_data import etf, market, news, pulse, sectors
 
 ledger_estimate = _estimates.ledger_estimate
+
+__all__ = [
+    "akshare_nav",
+    "catalog",
+    "eastmoney_hk_bars",
+    "eastmoney_holdings",
+    "eastmoney_nav",
+    "eastmoney_page",
+    "eastmoney_quote",
+    "etf",
+    "fund_api",
+    "fundgz",
+    "is_income",
+    "ledger_estimate",
+    "market",
+    "money_market",
+    "news",
+    "prices",
+    "pulse",
+    "research",
+    "search",
+    "sectors",
+    "statements",
+    "trading",
+    "trend_estimate",
+]

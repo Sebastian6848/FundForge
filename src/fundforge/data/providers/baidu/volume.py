@@ -19,7 +19,7 @@ class VolumeClient(MarketClient):
                 "finClientType": "pc",
             },
             timeout=10,
-            verify=False,
+            verify=True,
         ).json()
         if str(response.get("ResultCode")) != "0":
             return []

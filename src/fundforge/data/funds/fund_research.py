@@ -5,18 +5,18 @@ import re
 from concurrent.futures import ThreadPoolExecutor
 
 from fundforge.analytics.risk import calculate_risk_metrics
+from fundforge.core.fund_codes import normalize_fund_code
 from fundforge.data.cleaning.series import day, invalid, number, select, series
 from fundforge.data.funds import fund_rankings, public_funds
 from fundforge.data.providers.csrc.api import filings as csrc
 from fundforge.data.providers.eastmoney.api import research as em
 from fundforge.data.providers.ths.api import funds as ths
-from fundforge.funds.codes import _normalize_fund_code
 
 _pool = ThreadPoolExecutor(max_workers=6, thread_name_prefix="fund-report")
 
 
 def fund_code(code):
-    code = _normalize_fund_code(code)
+    code = normalize_fund_code(code)
     if not re.fullmatch("[0-9]{6}", code):
         raise invalid("Invalid fund code")
     return code
@@ -302,7 +302,7 @@ def integrated_detail(code, legacy, mode):
     sections = _collect(code, legacy, ths_only)
     base = sections.get("eastmoney") or {}
     info = base.get("basic_info") or {}
-    if _normalize_fund_code(info.get("fund_code")) != code or not info.get("fund_name"):
+    if normalize_fund_code(info.get("fund_code")) != code or not info.get("fund_name"):
         base = {}
         info = {}
     profile = sections.get("profile") or {}

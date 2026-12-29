@@ -1,16 +1,16 @@
 import re
 
 
-def _normalize_stock_code(code):
+def normalize_stock_code(code):
     text = str(code or '').strip()
-    text = re.sub(r'^(sh|sz|hk)', '', text, flags=re.IGNORECASE)
-    text = re.sub(r'\.(SH|SZ|HK)$', '', text, flags=re.IGNORECASE)
+    text = re.sub(r'^(sh|sz|hk|bj)(?=[0-9])', '', text, flags=re.IGNORECASE)
+    text = re.sub(r'\.(SH|SZ|HK|BJ)$', '', text, flags=re.IGNORECASE)
     if re.match(r'^[A-Za-z]{1,6}([.-][A-Za-z]{1,3})?$', text):
         return text.upper()
-    return text if re.match(r'^\d{5,6}$', text) else text
+    return text
 
 
-def _is_us_stock_code(code):
+def is_us_stock_code(code):
     text = str(code or '').strip().upper()
     if not text or re.match(r'^\d{5,6}$', text):
         return False
@@ -51,11 +51,11 @@ def _detect_market_from_code(code):
     return None
 
 
-def _market_hint_from_holdings(holdings, code):
+def market_hint_from_holdings(holdings, code):
     """从原始持仓数据中提取股票的市场信息作为兜底"""
-    items = _portfolio_holding_items(holdings)
+    items = portfolio_holding_items(holdings)
     for item in items:
-        item_code = _normalize_stock_code(item.get('code', ''))
+        item_code = normalize_stock_code(item.get('code', ''))
         if item_code != code:
             continue
         # 优先用持仓数据自带的 market/region 字段
@@ -102,11 +102,7 @@ def _market_hint_from_holdings(holdings, code):
     return {'industry': '海外', 'region': 'WW', 'name': code, 'source': 'unknown_ticker'}
 
 
-def _is_a_share_stock_code(code):
-    return bool(re.match(r'^\d{6}$', str(code or '').strip()))
-
-
-def _safe_ratio(value):
+def safe_ratio(value):
     if value is None:
         return 0.0
     text = str(value).strip().replace('%', '')
@@ -116,14 +112,14 @@ def _safe_ratio(value):
         return 0.0
 
 
-def _portfolio_holding_items(raw_holdings):
+def portfolio_holding_items(raw_holdings):
     if not isinstance(raw_holdings, list):
         return []
 
     if raw_holdings and isinstance(raw_holdings[0], dict):
         items = []
         for item in raw_holdings:
-            code = _normalize_stock_code(item.get('code') or item.get('stock_code') or item.get('gpdm'))
+            code = normalize_stock_code(item.get('code') or item.get('stock_code') or item.get('gpdm'))
             if not code:
                 continue
             ratio_value = item.get('ratio', item.get('position', item.get('hold_ratio')))
@@ -132,7 +128,7 @@ def _portfolio_holding_items(raw_holdings):
                     **item,
                     'code': code,
                     'name': item.get('name') or item.get('stock_name') or item.get('gpmc') or '',
-                    'ratio': _safe_ratio(ratio_value),
+                    'ratio': safe_ratio(ratio_value),
                     'ratio_available': ratio_value not in (None, '', '-', '--'),
                 }
             )
@@ -142,7 +138,7 @@ def _portfolio_holding_items(raw_holdings):
     for index in range(0, len(raw_holdings), 3):
         if index + 2 >= len(raw_holdings):
             break
-        code = _normalize_stock_code(raw_holdings[index])
+        code = normalize_stock_code(raw_holdings[index])
         if not code:
             continue
         ratio_value = raw_holdings[index + 2]
@@ -150,7 +146,7 @@ def _portfolio_holding_items(raw_holdings):
             {
                 'code': code,
                 'name': raw_holdings[index + 1],
-                'ratio': _safe_ratio(ratio_value),
+                'ratio': safe_ratio(ratio_value),
                 'ratio_available': ratio_value not in (None, '', '-', '--'),
             }
         )
@@ -276,6 +272,8 @@ def _match_keyword_rule(text, rules):
     text = str(text or '').upper()
     for topic, keywords in rules:
         for keyword in keywords:
+            if keyword == 'AI' and not re.search(r'(?<![A-Z])AI(?![A-Z])', text):
+                continue
             if keyword.upper() in text:
                 return topic, keyword
     return None, None
@@ -299,7 +297,7 @@ def _is_hk_holding_item(item):
     return market in ('HK', 'HKG', '香港', '港股') or bool(re.match(r'^\d{5}$', code))
 
 
-def _fund_text_industry_fallback(text):
+def fund_text_industry_fallback(text):
     text = str(text or '')
     fund_type, type_keyword = _match_keyword_rule(text, FUND_TYPE_RULES)
     if fund_type:
@@ -354,13 +352,13 @@ def _fund_text_industry_fallback(text):
     return None
 
 
-def _build_portfolio_industry_tag(portfolio: dict):
+def build_portfolio_industry_tag(portfolio: dict):
     if not isinstance(portfolio, dict):
         return None
 
     fund_text = _fund_name_or_type_text(portfolio)
-    fallback_tag = _fund_text_industry_fallback(fund_text)
-    holdings = _portfolio_holding_items(portfolio.get('stock_codes_new')) or _portfolio_holding_items(
+    fallback_tag = fund_text_industry_fallback(fund_text)
+    holdings = portfolio_holding_items(portfolio.get('stock_codes_new')) or portfolio_holding_items(
         portfolio.get('stock_codes')
     )
 
@@ -385,7 +383,7 @@ def _build_portfolio_industry_tag(portfolio: dict):
             or item.get('sector')
             or item.get('sector_name')
         )
-        if not industry and _is_us_stock_code(item.get('code')):
+        if not industry and is_us_stock_code(item.get('code')):
             # 不再直接假定为美股，优先用持仓自带的 industry，其次从代码后缀推断
             item_industry = item.get('industry') or item.get('industry_name')
             if item_industry and item_industry not in ('美股',):
@@ -398,7 +396,7 @@ def _build_portfolio_industry_tag(portfolio: dict):
         if not industry:
             continue
 
-        ratio = _safe_ratio(item.get('ratio'))
+        ratio = safe_ratio(item.get('ratio'))
         ratio_available = bool(item.get('ratio_available')) and ratio > 0
         if ratio_available:
             total_ratio += ratio
@@ -474,7 +472,7 @@ def _build_portfolio_industry_tag(portfolio: dict):
             'has_weight': total_ratio_count > 0,
         }
 
-    if total_ratio > 0 and (top_by_ratio['ratio'] / total_ratio * 100) >= 35:
+    if top_share >= 35:
         return {
             'name': top_by_ratio['name'],
             'ratio': round(top_by_ratio['ratio'], 2),
@@ -483,19 +481,6 @@ def _build_portfolio_industry_tag(portfolio: dict):
             'source': 'top_stock_holdings',
             'top_share': round(top_share, 2),
             'count_share': round(top_by_ratio['count'] / valid_count * 100, 2) if valid_count else 0.0,
-            'valid_count': valid_count,
-            'has_weight': True,
-        }
-
-    if total_ratio > 0 and top['count'] >= 3 and top_share >= 45:
-        return {
-            'name': top['name'],
-            'ratio': round(top['ratio'], 2),
-            'count': top['count'],
-            'basis': 'holding_weight',
-            'source': 'top_stock_holdings',
-            'top_share': round(top_share, 2),
-            'count_share': round(count_share, 2),
             'valid_count': valid_count,
             'has_weight': True,
         }

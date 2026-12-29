@@ -3,12 +3,6 @@ import vue from '@vitejs/plugin-vue'
 
 export default defineConfig({
   plugins: [vue()],
-  server: {
-    proxy: {
-      '/api': {
-        target: `http://127.0.0.1:${process.env.FLASK_PORT || 5000}`,
-        changeOrigin: true
-      }
-    }
-  }
+  server: { port: 5176, strictPort: true },
+  preview: { port: 5176, strictPort: true }
 })

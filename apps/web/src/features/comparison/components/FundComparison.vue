@@ -85,34 +85,10 @@
               <tr class="section-row">
                 <td colspan="100%" class="section-title">📈 收益率</td>
               </tr>
-              <tr>
-                <td class="sticky-col">近3月</td>
-                <td v-for="fund in selectedFunds" :key="fund.code" :class="getValueClass(fund.returns?.m3)">
-                  {{ formatReturn(fund.returns?.m3) }}
-                </td>
-              </tr>
-              <tr>
-                <td class="sticky-col">近6月</td>
-                <td v-for="fund in selectedFunds" :key="fund.code" :class="getValueClass(fund.returns?.m6)">
-                  {{ formatReturn(fund.returns?.m6) }}
-                </td>
-              </tr>
-              <tr>
-                <td class="sticky-col">近1年</td>
-                <td v-for="fund in selectedFunds" :key="fund.code" :class="getValueClass(fund.returns?.y1)">
-                  {{ formatReturn(fund.returns?.y1) }}
-                </td>
-              </tr>
-              <tr>
-                <td class="sticky-col">近3年</td>
-                <td v-for="fund in selectedFunds" :key="fund.code" :class="getValueClass(fund.returns?.y3)">
-                  {{ formatReturn(fund.returns?.y3) }}
-                </td>
-              </tr>
-              <tr>
-                <td class="sticky-col">成立来</td>
-                <td v-for="fund in selectedFunds" :key="fund.code" :class="getValueClass(fund.returns?.all)">
-                  {{ formatReturn(fund.returns?.all) }}
+              <tr v-for="(label, key) in returnLabels" :key="key">
+                <td class="sticky-col">{{ label }}</td>
+                <td v-for="fund in selectedFunds" :key="fund.code" :class="getValueClass(fund.returns?.[key])">
+                  {{ formatReturn(fund.returns?.[key]) }}
                 </td>
               </tr>
               
@@ -137,34 +113,10 @@
               <tr class="section-row">
                 <td colspan="100%" class="section-title">⚠️ 风险指标</td>
               </tr>
-              <tr>
-                <td class="sticky-col">最大回撤(近1年)</td>
-                <td v-for="fund in selectedFunds" :key="fund.code" class="negative">
-                  {{ formatDrawdown(fund.riskMetrics?.max_drawdown_1y) }}
-                </td>
-              </tr>
-              <tr>
-                <td class="sticky-col">最大回撤(近3年)</td>
-                <td v-for="fund in selectedFunds" :key="fund.code" class="negative">
-                  {{ formatDrawdown(fund.riskMetrics?.max_drawdown_3y) }}
-                </td>
-              </tr>
-              <tr>
-                <td class="sticky-col">夏普比率(近1年)</td>
-                <td v-for="fund in selectedFunds" :key="fund.code" :class="getSharpeClass(fund.riskMetrics?.sharpe_ratio_1y)">
-                  {{ formatSharpe(fund.riskMetrics?.sharpe_ratio_1y) }}
-                </td>
-              </tr>
-              <tr>
-                <td class="sticky-col">夏普比率(近3年)</td>
-                <td v-for="fund in selectedFunds" :key="fund.code" :class="getSharpeClass(fund.riskMetrics?.sharpe_ratio_3y)">
-                  {{ formatSharpe(fund.riskMetrics?.sharpe_ratio_3y) }}
-                </td>
-              </tr>
-              <tr>
-                <td class="sticky-col">年化波动率(近1年)</td>
-                <td v-for="fund in selectedFunds" :key="fund.code">
-                  {{ formatVolatility(fund.riskMetrics?.volatility_1y) }}
+              <tr v-for="metric in riskRows" :key="metric.key">
+                <td class="sticky-col">{{ metric.label }}</td>
+                <td v-for="fund in selectedFunds" :key="fund.code" :class="metric.color?.(fund.riskMetrics?.[metric.key])">
+                  {{ metric.format(fund.riskMetrics?.[metric.key]) }}
                 </td>
               </tr>
               
@@ -180,35 +132,9 @@
                   </span>
                 </td>
               </tr>
-              <tr>
-                <td class="sticky-col">选证能力</td>
-                <td v-for="fund in selectedFunds" :key="fund.code">
-                  {{ getEvalScore(fund, 0) }}
-                </td>
-              </tr>
-              <tr>
-                <td class="sticky-col">收益率</td>
-                <td v-for="fund in selectedFunds" :key="fund.code">
-                  {{ getEvalScore(fund, 1) }}
-                </td>
-              </tr>
-              <tr>
-                <td class="sticky-col">抗风险</td>
-                <td v-for="fund in selectedFunds" :key="fund.code">
-                  {{ getEvalScore(fund, 2) }}
-                </td>
-              </tr>
-              <tr>
-                <td class="sticky-col">稳定性</td>
-                <td v-for="fund in selectedFunds" :key="fund.code">
-                  {{ getEvalScore(fund, 3) }}
-                </td>
-              </tr>
-              <tr>
-                <td class="sticky-col">择时能力</td>
-                <td v-for="fund in selectedFunds" :key="fund.code">
-                  {{ getEvalScore(fund, 4) }}
-                </td>
+              <tr v-for="(label, index) in evaluationLabels" :key="label">
+                <td class="sticky-col">{{ label }}</td>
+                <td v-for="fund in selectedFunds" :key="fund.code">{{ getEvalScore(fund, index) }}</td>
               </tr>
               
               <!-- 基金经理 -->
@@ -256,6 +182,7 @@
 </template>
 
 <script>
+import { escapeHtml } from '../../../shared/content'
 import { ref, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import * as echarts from '../../../shared/charts'
 import { fundAPI } from '../../funds/api'
@@ -289,6 +216,7 @@ export default {
     const loading = ref(false)
     const maxFunds = 5
     let chartInstance = null
+    let observer
 
     const isDark = useIsDark()
     const colors = ['#2563eb', '#64748b', '#0ea5e9', '#e53935', '#00a870', '#93c5fd', '#d97706', '#475569']
@@ -463,10 +391,13 @@ export default {
       
       const rect = chartEl.value.getBoundingClientRect()
       if (rect.width === 0 || rect.height === 0) {
-        setTimeout(initChart, 100)
+        observer?.disconnect()
+        observer = new ResizeObserver(initChart)
+        observer.observe(chartEl.value)
         return
       }
       
+      observer?.disconnect()
       if (chartInstance) {
         chartInstance.dispose()
       }
@@ -514,7 +445,7 @@ export default {
               const color = val >= 0 ? p.up : p.down
               res += `<div style="display:flex;align-items:center;margin:2px 0;gap:8px;">
                 <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${item.color};"></span>
-                <span style="flex:1;">${item.seriesName}</span>
+                <span style="flex:1;">${escapeHtml(item.seriesName)}</span>
                 <span style="font-weight:600;color:${color};">${val >= 0 ? '+' : ''}${val}%</span>
               </div>`
             })
@@ -574,14 +505,6 @@ export default {
       return ''
     }
 
-    const getSharpClass = (value) => {
-      if (value === null || value === undefined) return ''
-      const num = parseFloat(value)
-      if (num >= 1) return 'positive'
-      if (num < 0) return 'negative'
-      return ''
-    }
-
     const getScoreClass = (score) => {
       if (!score) return ''
       if (score >= 80) return 'score-high'
@@ -627,8 +550,16 @@ export default {
     }
 
     // 监听比较基金列表变化
-    watch(() => props.compareFunds, async (newFunds) => {
+    watch(() => props.compareFunds, async (newFunds, _, onCleanup) => {
+      let stale = false
+      onCleanup(() => {
+        stale = true
+        observer?.disconnect()
+        chartInstance?.dispose()
+        chartInstance = null
+      })
       if (!newFunds || newFunds.length === 0) {
+        loading.value = false
         selectedFunds.value = []
         return
       }
@@ -659,6 +590,7 @@ export default {
             cacheTime: null
           }
           await loadFundData(newFund)
+          if (stale) return
           updatedFunds.push(newFund)
         }
       }
@@ -669,7 +601,7 @@ export default {
       await nextTick()
       
       if (selectedFunds.value.length >= 2) {
-        setTimeout(() => initChart(), 50)
+        if (!stale) initChart()
       }
     }, { immediate: true, deep: true })
 
@@ -696,13 +628,21 @@ export default {
       removeFund,
       clearSelection,
       getValueClass,
-      getSharpClass,
+      returnLabels: { m3: '近3月', m6: '近6月', y1: '近1年', y3: '近3年', all: '成立来' },
+      evaluationLabels: ['选证能力', '收益率', '抗风险', '稳定性', '择时能力'],
+      riskRows: [
+        ...[1, 3].map(year => ({
+          key: 'max_drawdown_' + year + 'y', label: '最大回撤(近' + year + '年)',
+          format: formatDrawdown, color: () => 'negative'
+        })),
+        ...[1, 3].map(year => ({
+          key: 'sharpe_ratio_' + year + 'y', label: '夏普比率(近' + year + '年)',
+          format: formatSharpe, color: getSharpeClass
+        })),
+        { key: 'volatility_1y', label: '年化波动率(近1年)', format: formatVolatility }
+      ],
       getScoreClass,
       formatReturn,
-      formatDrawdown,
-      formatSharpe,
-      formatVolatility,
-      getSharpeClass,
       getEvalScore
     }
   }

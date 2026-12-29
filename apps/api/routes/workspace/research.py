@@ -43,3 +43,10 @@ def get_research_dashboard():
 @bp.get('/api/research/ranking-overlap')
 def ranking_overlap():
     return jsonify(research.ranking_overlap(request.args.get('category', 'gp'), request.args.get('period', '1m')))
+
+
+@bp.get('/api/research/pulse')
+def market_pulse():
+    from fundforge.data.gateway import gateway
+
+    return jsonify(gateway.market_pulse())
