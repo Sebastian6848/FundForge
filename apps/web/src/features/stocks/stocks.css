@@ -168,7 +168,7 @@
   border-radius: 6px;
 }
 .equity .price-plot {
-  height: 330px;
+  height: 350px;
   margin-bottom: 10px;
 }
 .equity .report-plot {
@@ -267,7 +267,7 @@
     display: block;
   }
   .equity .price-plot {
-    height: 280px;
+    height: 310px;
   }
   .equity .tools {
     gap: 6px;

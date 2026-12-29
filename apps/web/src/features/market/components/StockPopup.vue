@@ -327,7 +327,8 @@ export default {
       const dark = isDark.value
       const p = getChartPalette(dark)
       const colors = getTrendColor(data)
-      const closeSeries = data.map(item => [item.timestamp, item.close])
+      const base = data.find(item => item.close > 0)?.close
+      const closeSeries = data.map(item => [item.timestamp, base && item.close ? (item.close / base - 1) * 100 : null])
       const ohlcMap = {}
       data.forEach(item => { ohlcMap[item.timestamp] = item })
 
@@ -349,6 +350,7 @@ export default {
             return `
               <div style="font-weight:600;margin-bottom:4px">${dateStr}</div>
               <div style="display:grid;grid-template-columns:auto 1fr;gap:2px 12px;font-size:12px">
+                <span style="color:${p.textMuted}">区间涨跌</span><span>${params[0].value[1]?.toFixed(2) ?? '--'}%</span>
                 <span style="color:${p.textMuted}">收盘</span><span style="font-weight:600">${item.close?.toFixed(2) || '--'}</span>
                 <span style="color:${p.textMuted}">开盘</span><span>${item.open?.toFixed(2) || '--'}</span>
                 <span style="color:${p.textMuted}">最高</span><span style="color:${p.up}">${item.high?.toFixed(2) || '--'}</span>
@@ -362,7 +364,7 @@ export default {
         xAxis: {
           type: 'time',
           boundaryGap: false,
-          axisLine: { lineStyle: { color: p.axisLine } },
+          axisLine: { onZero: false, lineStyle: { color: p.axisLine } },
           axisTick: { show: false },
           axisLabel: baseAxisLabel(dark, {
             formatter: function (value) {
@@ -376,11 +378,11 @@ export default {
           type: 'value',
           scale: true,
           splitLine: baseSplitLine(dark),
-          axisLabel: baseAxisLabel(dark)
+          axisLabel: baseAxisLabel(dark, { formatter: '{value}%' })
         },
         series: [
           {
-            name: '收盘价',
+            name: '区间涨跌',
             type: 'line',
             data: closeSeries,
             smooth: false,
@@ -397,8 +399,8 @@ export default {
               symbol: 'none',
               lineStyle: { type: 'dashed', color: p.muted, width: 1 },
               data: data.length > 0 ? [{
-                yAxis: data[0].close,
-                label: { formatter: '{c}', fontSize: 10, color: p.textMuted }
+                yAxis: 0,
+                label: { formatter: '0%', fontSize: 10, color: p.textMuted }
               }] : []
             }
           }
