@@ -11,6 +11,7 @@ from fundforge.data.funds import detail_sources, etf, fund_rankings, fund_resear
 from fundforge.data.funds.search import search
 from fundforge.data.markets import overview
 from fundforge.data.markets.market import MarketGateway
+from fundforge.data.markets.pulse import market_pulse
 from fundforge.data.providers.data_bridge.api import references
 from fundforge.data.providers.eastmoney.api import ledger_estimate
 from fundforge.infrastructure.cache.fund_list import get_fund_list_cache
@@ -20,6 +21,7 @@ from fundforge.infrastructure.database.models import FundBasicInfo, FundTrend
 class DataGateway(MarketGateway):
     """Shared Python data API. A supplied session belongs to the caller."""
 
+    market_pulse = staticmethod(market_pulse)
 
     @staticmethod
     def fund_estimate(code: str):

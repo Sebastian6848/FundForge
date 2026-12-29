@@ -27,7 +27,17 @@
 
         <nav class="sidebar-nav" aria-label="主导航">
           <div class="nav-group">
-            <span v-show="!sidebarCollapsed" class="nav-group-label">工作台</span>
+            <span v-show="!sidebarCollapsed" class="nav-group-label">资产管理</span>
+            <button class="nav-item" :class="{ active: viewMode === 'assets' }" @click="navigateToMode('assets')" title="资产账本">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
+                <path d="M20 8V4H6a3 3 0 0 0 0 6h15v10H6a3 3 0 0 1-3-3V7M21 14h-5v3h5"/>
+              </svg>
+              <span v-show="!sidebarCollapsed">资产账本</span>
+            </button>
+          </div>
+
+          <div class="nav-group">
+            <span v-show="!sidebarCollapsed" class="nav-group-label">市场研究</span>
             <button
               class="nav-item"
               :class="{ active: viewMode === 'dashboard' }"
@@ -43,22 +53,6 @@
               <span v-show="!sidebarCollapsed">市场大盘</span>
             </button>
 
-            <button
-              class="nav-item"
-              :class="{ active: viewMode === 'assets' }"
-              @click="navigateToMode('assets')"
-              title="资产账本"
-            >
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M21.21 15.89A10 10 0 1 1 8 2.83" />
-                <path d="M22 12A10 10 0 0 0 12 2v10z" />
-              </svg>
-              <span v-show="!sidebarCollapsed">资产账本</span>
-            </button>
-          </div>
-
-          <div class="nav-group">
-            <span v-show="!sidebarCollapsed" class="nav-group-label">研究工具</span>
             <button class="nav-item" :class="{ active: isStock }" @click="navigateToMode('stockList')" title="个股研究">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
                 <path d="M5 5v4m0 7v4m7-18v3m0 8v4m7-10v4m0 7v4"/>
@@ -98,10 +92,6 @@
               </svg>
               <span v-show="!sidebarCollapsed">投研看板</span>
             </button>
-          </div>
-
-          <div class="nav-group">
-            <span v-show="!sidebarCollapsed" class="nav-group-label">快捷</span>
             <button
               class="nav-item"
               :class="{ active: compareMode }"
@@ -115,6 +105,15 @@
               </svg>
               <span v-show="!sidebarCollapsed">基金对比</span>
               <span v-if="!sidebarCollapsed && compareFunds.length" class="nav-count">{{ compareFunds.length }}</span>
+            </button>
+          </div>
+          <div class="nav-group planned" v-for="item in future" :key="item.name">
+            <button class="nav-item" disabled :title="item.name + ' · 筹备中'">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
+                <path :d="item.icon" />
+              </svg>
+              <span v-show="!sidebarCollapsed">{{ item.name }}</span>
+              <small v-show="!sidebarCollapsed">筹备中</small>
             </button>
           </div>
         </nav>
@@ -165,7 +164,7 @@
 
           <div class="topbar-search">
             <InstrumentSearch
-              v-if="isStock || ['dashboard', 'assets'].includes(viewMode)"
+              v-if="isStock || ['dashboard', 'assets', 'research'].includes(viewMode)"
               :key="viewMode"
               :include-funds="!isStock"
               @fund-selected="handleHeaderSearch"
@@ -250,6 +249,10 @@ import FundSearch from '../features/funds/components/FundSearch.vue'
 import InstrumentSearch from '../shared/components/InstrumentSearch.vue'
 import FundWatchlist from '../features/watchlist/components/FundWatchlist.vue'
 
+const future = [
+  { name: 'Agent 投研助手', icon: 'M12 3v4M4 7h16v13H4zM9 11v4m6-4v4M1 12h3m16 0h3' },
+  { name: '自动化监控', icon: 'M2 12h5l3-9 4 18 3-9h5' }
+]
 const stockSections = { quote: '行情', financials: '财报', profile: '档案', dividends: '分红' }
 const goToSection = key => document.getElementById('stock-panel-' + key)?.scrollIntoView()
 const router = useRouter()
@@ -280,10 +283,16 @@ const canGoBack = computed(() => Boolean(route.fullPath && window.history.state?
 const goBack = () => router.back()
 const navigateToMode = name => {
   watchlistDrawerOpen.value = false
-  router.push({ name, params: name === 'backtest' ? { code: route.params.code } : {} })
+  router.push({ name, params: name === 'backtest' && !isStock.value ? { code: route.params.code } : {} })
 }
 const resetToDashboard = () => navigateToMode('dashboard')
 const sidebarCollapsed = ref(false)
+function revealActive() {
+  if (window.matchMedia('(max-width: 900px)').matches) {
+    document.querySelector('.sidebar-nav .active')?.scrollIntoView({ block: 'nearest', inline: 'center' })
+  }
+}
+watch(viewMode, revealActive, { flush: 'post' })
 const theme = ref(document.documentElement.getAttribute('data-theme') || 'light')
 const currentTime = ref('')
 const toggleTheme = () => {
@@ -291,7 +300,7 @@ const toggleTheme = () => {
   theme.value = next
   document.documentElement.setAttribute('data-theme', next)
   try {
-    localStorage.setItem('gofundbot-theme', next)
+    localStorage.setItem('fundforge-theme', next)
   } catch (e) {
     // ignore storage errors
   }
@@ -303,6 +312,7 @@ const updateTime = () => {
 
 let clock
 onMounted(() => {
+  revealActive()
   updateTime()
   clock = setInterval(updateTime, 60000)
 })

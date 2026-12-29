@@ -12,6 +12,7 @@ from fundforge import FundForge
 from fundforge.core.errors import ServiceError
 from fundforge.data.gateway import gateway
 from fundforge.data.providers.eastmoney.fund import estimates
+from fundforge.data.providers.eastmoney.market_data import pulse
 from fundforge.infrastructure.database.models import Base
 
 
@@ -46,6 +47,8 @@ def test_ledger_round_trip_and_conflicts(workspace):
     ]:
         with pytest.raises(ServiceError, match="."):
             sdk.save_ledger("错误", positions)
+    sdk.update_watchlist("create_group", {"name": "自选组"})
+    assert sdk.watchlist()["groups"][0]["name"] == "自选组"
 
 
 def test_stock_revaluation(workspace, monkeypatch):
@@ -113,3 +116,50 @@ def test_mobile_estimate_identity_and_income(monkeypatch):
     assert not gateway.fund_estimate("000001")
     item.update(NAVCHGRT="--")
     assert not gateway.fund_estimate("110022")
+
+
+def test_pulse_missing_is_not_zero(workspace, monkeypatch):
+    sdk, client = workspace
+
+    def fake(url, **kwargs):
+        if url.endswith("getAllStockChanges"):
+            kind = kwargs["params"]["type"]
+            if kind == "8201":
+                return {"data": None}
+            return {"data": {"allstock": [{"c": "000001", "n": "样例", "tm": 93102, "t": kind}]}}
+        if url.endswith("getTopicDTPool"):
+            return {"data": None}
+        return {
+            "data": {
+                "pool": [
+                    {
+                        "c": "000001",
+                        "n": "样例",
+                        "hybk": "银行",
+                        "zdp": 10,
+                        "lbc": 3,
+                        "lbt": 94101,
+                        "zbc": 2,
+                        "fbt": 93105,
+                    }
+                ]
+            }
+        }
+
+    monkeypatch.setattr(pulse, "get_json", fake)
+    board = sdk.market_pulse()
+    assert len(board["items"]) == 5
+    assert len(board["events"]) == 3 and board["missing_events"] == ["火箭发射"]
+    assert board["events"][0]["time"] == "09:31:02"
+    assert board["pools"]["up"][0]["streak"] == 3
+    assert board["pools"]["up"][0]["limit_time"] == "09:41:01"
+    assert board["pools"]["broken"][0]["limit_time"] == "09:31:05"
+    assert board["pools"]["broken"][0]["opens"] == 2
+    assert board["rotation"][0]["counts"] == [1] * 5
+    assert board["items"][-1]["seal_rate"] == 0.5
+    assert board["pools"]["down"] is None and board["items"][-1]["down"] is None
+    assert client.get("/api/research/pulse").json["items"] == board["items"]
+    monkeypatch.setattr(pulse, "get_json", lambda *a, **kw: {"data": {"pool": []}})
+    board = sdk.market_pulse()
+    assert board["items"][-1]["up"] == 0 and board["items"][-1]["seal_rate"] is None
+    assert board["events"] is None

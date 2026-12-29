@@ -37,10 +37,60 @@ class FundForge:
     stock_intraday = staticmethod(gateway.stock_intraday)
     kline = staticmethod(gateway.kline)
 
+    market_pulse = staticmethod(gateway.market_pulse)
+    market_sessions = staticmethod(gateway.market_sessions)
+    world_market = staticmethod(gateway.world_market)
+    market_heatmap = staticmethod(gateway.market_heatmap)
+    market_trends = staticmethod(gateway.market_trends)
+    world_news = staticmethod(gateway.world_news)
+    market_overview = staticmethod(gateway.market_overview)
+    news = staticmethod(gateway.news)
+    sectors = staticmethod(gateway.sectors)
+    constituents = staticmethod(gateway.constituents)
+    market_index = staticmethod(gateway.market_index)
+    gold = staticmethod(gateway.gold)
+    gold_history = staticmethod(gateway.gold_history)
+    trading_volume = staticmethod(gateway.trading_volume)
+    intraday = staticmethod(gateway.intraday)
+
     @staticmethod
     def fund_estimate(code: str) -> dict:
         """Tiantian Fund intraday estimate and published unit NAV."""
         return gateway.fund_estimate(normalize_fund_code(code)) or {}
+
+    def watchlist(self) -> dict:
+        from fundforge.portfolio.watchlist import get_watchlist
+
+        with self.sessions() as db:
+            return get_watchlist(db)
+
+    def update_watchlist(self, action: str, params: dict) -> dict:
+        """With consent, add (fund_code, fund_name), remove (fund_codes), move (fund_code, group_id),
+        reorder (order of codes), create_group (name), rename_group (group_id, name),
+        delete_group (group_id), reorder_groups (order of IDs), or refresh (empty params).
+        """
+        from fundforge.core.errors import ServiceError
+        from fundforge.portfolio import watchlist
+
+        with self.sessions() as db:
+            if action == "add":
+                return watchlist.add_to_watchlist(db, params, session_factory=self.sessions)
+            if action == "refresh":
+                return watchlist.refresh_watchlist_estimates(db)
+            if action == "rename_group":
+                return watchlist.update_group(db, params["group_id"], params)
+            if action == "delete_group":
+                return watchlist.delete_group(db, params["group_id"])
+            handlers = {
+                "remove": watchlist.batch_delete_from_watchlist,
+                "move": watchlist.move_fund_to_group,
+                "reorder": watchlist.reorder_watchlist,
+                "create_group": watchlist.create_group,
+                "reorder_groups": watchlist.reorder_groups,
+            }
+            if action not in handlers:
+                raise ServiceError({"error": "Unknown watchlist action"}, 400)
+            return handlers[action](db, params)
 
     def list_ledgers(self) -> dict:
         from fundforge.portfolio.ledgers import list_ledgers

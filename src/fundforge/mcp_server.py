@@ -70,7 +70,9 @@ def create_server(sdk: FundForge):
         sdk.institutional_holdings,
         description="CNInfo quarter-end stock or industry coverage across funds, sorted by fund count.",
     )
-    server.add_tool(sdk.research_dashboard, description="Fetch online fund rankings, theme statistics and ETF quotes.")
+    server.add_tool(
+        sdk.research_dashboard, description="Fetch online fund rankings, theme statistics and ETF quotes."
+    )
     server.add_tool(
         sdk.backtest, description="Backtest a fund on historical unit NAV, optionally from a fixed snapshot."
     )
@@ -85,7 +87,40 @@ def create_server(sdk: FundForge):
         """Compare funds using the local cache when fresh."""
         return sdk.compare(fund_codes)
 
+    server.add_tool(
+        sdk.market_pulse,
+        name="market_pulse",
+        description="Five A-share sessions, limit pools, industry rotation and latest order flow. Null means unavailable.",
+    )
+    server.add_tool(sdk.market_sessions, name="market_sessions")
+    server.add_tool(
+        sdk.world_market,
+        name="world_market",
+        description="Index quotes and charts by region: asia, us, europe, macro.",
+    )
+    server.add_tool(
+        sdk.market_heatmap, name="market_heatmap", description="Sector heatmap for cn, sp500 or adr."
+    )
+    server.add_tool(
+        sdk.market_trends,
+        name="market_trends",
+        description="Daily series for cn, indices, metals, energy or crops.",
+    )
+    server.add_tool(sdk.world_news, name="world_news")
+    server.add_tool(sdk.market_overview, name="market_overview")
+    server.add_tool(sdk.news, name="news")
+    server.add_tool(sdk.sectors, name="sectors")
+    server.add_tool(sdk.constituents, name="constituents")
+    server.add_tool(sdk.market_index, name="market_index")
+    server.add_tool(sdk.gold, name="gold")
+    server.add_tool(sdk.gold_history, name="gold_history")
+    server.add_tool(sdk.trading_volume, name="trading_volume")
+    server.add_tool(sdk.intraday, name="intraday")
     server.add_tool(sdk.fund_estimate, name="fund_estimate")
+    server.add_tool(sdk.update_watchlist)
+    server.add_tool(
+        sdk.watchlist, name="watchlist", description="List grouped watchlist funds and estimates."
+    )
     server.add_tool(
         sdk.list_ledgers,
         name="list_ledgers",
@@ -93,6 +128,9 @@ def create_server(sdk: FundForge):
     )
     server.add_tool(sdk.save_ledger, name="save_ledger")
     server.add_tool(sdk.analyze_ledger, name="analyze_ledger")
+    server.add_tool(sdk.ranking_overlap, name="ranking_overlap")
+    server.add_tool(sdk.risk_metrics, name="risk_metrics")
+    server.add_tool(sdk.snapshot, name="snapshot")
     return server
 
 
