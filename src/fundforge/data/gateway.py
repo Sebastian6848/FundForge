@@ -12,7 +12,7 @@ from fundforge.data.markets import overview
 from fundforge.data.markets.market import MarketGateway
 from fundforge.data.providers.data_bridge.api import DataServiceError, references
 from fundforge.data.providers.data_bridge.api import fund_detail as _get_fund_detail_from_data_service
-from fundforge.data.providers.eastmoney.api import fund_api
+from fundforge.data.providers.eastmoney.api import fund_api, ledger_estimate
 from fundforge.funds.codes import _normalize_fund_code
 from fundforge.infrastructure.cache.fund_list import get_fund_list_cache
 from fundforge.infrastructure.database.models import FundBasicInfo, FundTrend
@@ -133,6 +133,10 @@ def _fetch_detail(code: str, source: str = "") -> dict | None:
 
 class DataGateway(MarketGateway):
     """Shared Python data API. A supplied session belongs to the caller."""
+
+    @staticmethod
+    def fund_estimate(code: str):
+        return ledger_estimate(fund_research.fund_code(code))
 
     rankings = staticmethod(fund_rankings.rankings)
     filings = staticmethod(fund_research.filings)

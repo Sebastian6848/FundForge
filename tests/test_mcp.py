@@ -53,10 +53,19 @@ def test_stdio_round_trip(tmp_path):
                 "kline",
                 "compare",
                 "backtest",
+                "fund_estimate",
+                "list_ledgers",
+                "save_ledger",
+                "analyze_ledger",
                 "research_dashboard",
             } == names
             result = await session.call_tool("research_dashboard", {})
             assert not result.isError and "market_stats" in result.content[0].text
+
+            created = await session.call_tool("save_ledger", {"name": "test", "positions": []})
+            assert not created.isError
+            book = await session.call_tool("analyze_ledger", {"ledger_id": 1})
+            assert not book.isError and "exposure" in book.content[0].text
 
             invalid = await session.call_tool("financial_statements", {"code": "AAPL", "limit": 0})
             assert invalid.isError and "limit" in invalid.content[0].text

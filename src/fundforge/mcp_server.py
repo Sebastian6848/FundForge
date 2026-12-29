@@ -85,6 +85,14 @@ def create_server(sdk: FundForge):
         """Compare funds using the local cache when fresh."""
         return sdk.compare(fund_codes)
 
+    server.add_tool(sdk.fund_estimate, name="fund_estimate")
+    server.add_tool(
+        sdk.list_ledgers,
+        name="list_ledgers",
+        description="List local CNY books, positions and revision numbers.",
+    )
+    server.add_tool(sdk.save_ledger, name="save_ledger")
+    server.add_tool(sdk.analyze_ledger, name="analyze_ledger")
     return server
 
 

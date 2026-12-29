@@ -40,7 +40,8 @@ FundForge 是本地运行的基金研究工作台，支持市场行情、基金�
 | 股票搜索、公司资料、财报、估值、现金分红、个股综合详情 | `../shared/components/InstrumentSearch.vue`、`stocks/StockResearch.vue`、`stocks/Financials.vue`、`stocks/api.js` | `instruments/market.py` | `data/markets/equities.py`、`data/providers/` |
 | 基金对比 | `market/Dashboard.vue` 承载 `comparison/components/FundComparison.vue`，请求复用 `funds/api.js` | `instruments/funds.py` | `data/pipelines/comparison.py`、`analytics/risk.py` |
 | 自选、分组、排序、估值刷新 | `watchlist/components/FundWatchlist.vue`、`FundListItems.vue` | `workspace/watchlist.py` | `portfolio/watchlist.py`、`data/pipelines/valuation.py` |
-| 个人持仓、交易记录、当日盈亏 | `portfolio/components/FundRealtime.vue`，复用 `funds/api.js` | `instruments/funds.py` 提供基金数据 | 个人持仓与交易记录保存在浏览器 `localStorage` 的 `realtime_holdings`、`realtime_trade_records`，与数据库自选分组分开 |
+| 资产账本、估值、股票穿透 | `portfolio/components/AssetLedger.vue`、`LedgerEditor.vue`、`portfolio/api.js` | `workspace/ledgers.py` | `portfolio/ledgers.py`、`portfolio/exposure.py` |
+| 账本内基金估值与交易 | `portfolio/components/FundRealtime.vue`、`portfolio/positions.js`，复用 `funds/api.js` | `instruments/funds.py`、`workspace/ledgers.py` | `portfolio/ledgers.py` 保存份额和成本，交易记录与挂单按账本存放在浏览器 |
 | 投研、跨期榜单、指数主题、ETF 成交 | `research/components/ResearchDashboard.vue`、`GroupAnalysis.vue`、`RankingOverlap.vue` | `workspace/research.py` | `application/research.py`、`market/dashboard.py`、`market/etf.py`、`market/industry.py` |
 | 策略回测 | `backtesting/StrategyLab.vue`、`FundBacktest.vue` | `analysis/backtesting.py` | `backtesting/service.py` 组织输入，`backtesting/engine.py` 分派策略，`backtesting/strategies/` 实现交易规则 |
 
@@ -63,13 +64,15 @@ FundForge 是本地运行的基金研究工作台，支持市场行情、基金�
 - **法定披露与存档**　`DataGateway.filings`、`FundForge.filings`、MCP `fund_filings` 和 `GET /api/fund/<fund_code>/filings` 提供证监会公募披露页的文档和近期日报。主代码和份额代码分别校验，近期披露仅用于核对，禁止填入历史回测。详情与对比的共享写入见 `data/cache/fund_cache.py`。按基金、报告期和来源保存的持仓见 `data/cache/disclosures.py`、`infrastructure/database/models/funds.py::FundDisclosure` 和迁移 `infrastructure/database/migrations/versions/0003_fund_disclosure.py`。指定报告期联网失败时才使用同一期存档，检查 `cached`、`captured_at`。
 - **顶部搜索**　`app/WorkspaceLayout.vue` 在市场大盘为 `shared/components/InstrumentSearch.vue` 开启 `includeFunds`，并发调用股票与基金搜索，个股列表与详情只搜股票，基金列表与详情使用 `FundSearch.vue`。验证 [000001 同码选择](docs/images/asset-search.png)、方向键和回车、快速输入取消旧请求、单侧失败仍可选择另一侧，检查两类详情路由。
 - **研究列表**　侧栏「研究工具」的 `#/stock` 和 `#/fund` 共用 `features/research/components/ResearchList.vue`。个股通过 `market/api.js` 读取 A 股热力图，在各行业市值前五中选大市值股，涨幅榜使用全部细分板块成分股。成分股的最新价和市值由 `data/providers/tradingview/board.py` 和 `data/markets/dashboard/heatmap.py` 随快照提供。基金通过 `funds/api.js` 读取分类收益排行，默认股票型近一月，同时展示日涨幅和五个周期收益。两个搜索框共用 `apps/web/src/shared/components/instrument-search.css`。窄屏检查排序列前置和横滑时名称固定。浏览器验证首次进入只请求列表、不加载详情，切换榜单和基金类型、周期，点击整行或选择顶部搜索结果进入 `#/stock/:code` 或 `#/fund/:code`，再点侧栏返回列表。截图见 [个股列表](docs/images/stock-list.png) 和 [基金列表](docs/images/fund-list.png)。
-- **个股页面**　`#/stock/:code` 展示指定股票。侧栏和基金持仓弹窗可进入，`app/WorkspaceLayout.vue` 在此路由切换到股票搜索及分区导航。`features/stocks/api.js` 按板块请求、取消旧请求、隔离错误。可见页面每 60 秒刷新报价与选中的分时图。`GET /api/stock/<code>/intraday`、SDK 和 MCP 的 `stock_intraday` 共用 MarketGateway，腾讯与 Yahoo 分钟行情经 `minute_series` 清洗。用 `tests/test_gateway.py` 验证单位、缓存和回退，浏览器检查分时明细、日 K 切换和窄屏。手动刷新更新当前各板块。HTTP 报价和 K 线的 A 股成交量沿用手，港股和海外用股。浏览器验证搜索「腾讯」、`Toyota`、`AAPL`，检查日周月切换、财报明细、分红换源、窄屏与深色主题。截图见 [个股研究](docs/images/stock-research.png)。
+- **个股页面**　`#/stock/:code` 展示指定股票。侧栏和基金持仓弹窗可进入，`app/WorkspaceLayout.vue` 在此路由切换到股票搜索及分区导航。`features/stocks/api.js` 按板块请求、取消旧请求、隔离错误。可见页面每 60 秒刷新报价与选中的分时图。`GET /api/stock/<code>/intraday`、SDK 和 MCP 的 `stock_intraday` 共用 MarketGateway，腾讯与 Yahoo 分钟行情经 `minute_series` 清洗。用 `tests/test_gateway.py` 验证单位、缓存和回退，浏览器检查分时明细、日 K 切换和窄屏。涨跌幅纵轴在分时用昨收，缺失时标明相对首笔。日周月 K 线与 StockPopup 弹窗按所选区间首个收盘价计算，悬浮查看价格。手动刷新更新当前各板块。HTTP 报价和 K 线的 A 股成交量沿用手，港股和海外用股。浏览器验证搜索「腾讯」、`Toyota`、`AAPL`，检查日周月切换、财报明细、分红换源、窄屏与深色主题。截图见 [个股研究](docs/images/stock-research.png)。
 - **沪深北个股**　`data/cleaning/symbols.py` 识别交易所和板块，搜索和报价返回可选 `board`。东财搜索的科创板分类为 `23`，北交所需在 `NEEQ` 中核对京 A 标识。腾讯科创板成交量原值为股。北交所与科创板历史行情优先通过 AKShare 读取新浪，禁止把单条快照作为整段历史或用不复权数据填充前复权。数据服务的股票资料查询需先处理 `920` 再判断其他 9 开头的代码。验证 `000001.SZ`、`300750.SZ`、`688981.SH`、`920001.BJ` 的名称搜索、报价、成交量和日周月 K 线，见[板块速查](docs/images/stock-boards.png)。
 - **股票研究**　`DataGateway` → `MarketGateway` → `data/markets/equities.py::EquityResearch`，SDK 和 MCP 共用 `search_stocks`、`company_profile`、`financial_statements`、`valuation`、`dividends`、`stock_detail`。HTTP 路径见[股票研究契约](docs/architecture/fundforge.md#股票研究接口)。`data/cleaning/equity.py` 定义财报字段，`data/markets/search.py` 聚合东财、腾讯和 Yahoo 股票搜索，各来源通过 `data/providers/<来源>/api.py` 提供能力。三表按报告期、币种和来源对齐，区分单季和年度累计，按除息日筛选每股现金分红。复核聚合结果时查看 `missing` 及各板块的 `source`、`upstream`。AKShare 内部使用 MiniRacer 的巨潮和新浪接口共用 `data/providers/akshare/runtime.py` 的锁，避免并发初始化导致进程退出。
-- **全球市场大盘**　`MarketGateway` 的 `market_sessions/world_market/market_heatmap/market_trends/world_news` 分别调用 `data/markets/dashboard/` 下的 `sessions.py`、`world.py`、`heatmap.py`、`trends.py`、`headlines.py`。交易日历用 exchange-calendars，上海补充见 `data/providers/sse/api.py`。缓存见 `data/cache/dashboard.py`，RSS 传输见 `infrastructure/http/rss.py`。前端 `features/market/components/overview/` 包含时钟、分时图、宏观、热力图、市场成交和商品期货（`TrendPanel.vue`）、现货贵金属和金店最新报价（`LocalMarkets.vue`）、全球新闻。`GlobalNews.vue` 在全部和中文分类合并国内快讯，`SectorMap.vue` 通过 `SectorDetails.vue` 逐级展开 A 股行业、细分板块、成分股，数据来自同一份热力图快照。`feed.js` 处理刷新和过期响应。检查[数据口径和接口](docs/architecture/fundforge.md#全球市场大盘)和[截图](docs/images/市场大盘.png)。
+- **全球市场大盘**　`MarketGateway` 的 `market_sessions/world_market/market_heatmap/market_trends/world_news` 分别调用 `data/markets/dashboard/` 下的 `sessions.py`、`world.py`、`heatmap.py`、`trends.py`、`headlines.py`。交易日历用 exchange-calendars，上海补充见 `data/providers/sse/api.py`。缓存见 `data/cache/dashboard.py`，RSS 传输见 `infrastructure/http/rss.py`。前端 `features/market/components/overview/` 包含时钟、分时图、宏观、热力图、市场成交和商品期货（`TrendPanel.vue`）、现货贵金属和金店最新报价（`LocalMarkets.vue`）、全球新闻。`GlobalNews.vue` 在全部和中文分类合并国内快讯，`SectorMap.vue` 通过 `SectorDetails.vue` 逐级展开三市场行业、细分板块、成分股，数据来自同一份热力图快照。`feed.js` 处理刷新和过期响应。检查[数据口径和接口](docs/architecture/fundforge.md#全球市场大盘)和[截图](docs/images/市场大盘.png)。
 - **报价与 K 线**　`data/markets/market.py` 按市场选择来源，`data/cleaning/series.py` 检查代码、日期和数值。`data/markets/prices.py` 接入腾讯、东财、新浪、AKShare、BaoStock 和 yfinance。`data/providers/baostock/worker.py` 以子进程隔离连接。基金净值可选配置 `TUSHARE_TOKEN`，无令牌时跳过。海外报价和日线还使用 Nasdaq、TradingView 和 Stock Analysis，按市场和周期选择。股票行情、股票研究和基金净值可用 `DISABLE_AKSHARE_FALLBACK=1` 跳过 AKShare 路径。
 - **投研看板**　`#/research` 的 `ResearchDashboard.vue` 通过 `features/research/useResearchBoard.js` 管理请求。投研看板在当前标签页用 `sessionStorage` 缓存完整结果。ETF 成交有效 5 分钟，指数主题、分类表现和榜单交集有效 30 分钟。交集按类别和周期隔离。过期先展示再后台更新，页面隐藏时延至可见后更新，满 24 小时弃用。手动刷新可跳过有效期，同一查询复用在途请求。更新失败或数据不完整时保留上次结果和时间。验证页签往返和刷新网页不重复请求，换周期独立请求，过期更新失败保留时间提示。后端不读写看板数据库和响应缓存。旧数据库中原有的行业表现和 ETF 表保留不动。SDK 和 MCP 使用 `FundForge.research_dashboard`，各分区通过 `application/research.py` 和 `DataGateway` 复用数据。
 - **看板口径**　[分类表现](docs/images/research-dashboard.png) 通过 `market/dashboard.py` 对六类基金近一年收益榜各前 100 个份额按周期取中位数。`market/industry.py` 对指数型年榜前 500 条按名称归类。两者用 `GroupAnalysis.vue` 展示。[榜单交集](docs/images/research-overlap.png) 由 `RankingOverlap.vue` 请求 `GET /api/research/ranking-overlap`，与 `FundForge.ranking_overlap` 共用同源跨期匹配。`DataGateway.rankings(fresh=True)` 通过东财或同花顺绕过响应缓存。`market/etf.py` 按东财或新浪返回的 ETF 样本成交额排序。用 `uv run --frozen --extra mcp pytest tests/test_platform.py tests/test_gateway.py tests/test_mcp.py` 检查断网、重试、无库访问、样本统计和调用端一致性。浏览器检查切换分组、基金类型、周期、入榜范围、详情跳转、窄屏横滑与深色主题。
+- **资产管理**　`#/assets` 经同源 `GET/POST /api/ledgers` 列出、创建或整本更新，`GET /api/ledgers/<id>?penetrate=1` 按人民币计价并合并一层股票敞口。SDK 和 MCP 共用 `list_ledgers`、`save_ledger`、`analyze_ledger`、`fund_estimate`。本地 SQLite 表 `asset_ledger` 见 `infrastructure/database/models/portfolio.py` 与迁移 `0004_asset_ledger`。更新校验版本。三个页签共用资产汇总栏。含 A 股的账本可见时，估值完成 60 秒后自动刷新，后台暂停，返回立即检查。用 `tests/test_workspaces.py` 核对 A 股日涨跌幅、股价变动后的市值、盈亏与穿透金额，浏览器检查刷新保留当前穿透筛选。`LedgerEditor.vue` 复用 `InstrumentSearch.vue` 的分类联想，按持有金额和收益录入。基金与交易页共用 `portfolio/api.js` 的 `loadFundQuote` 和 `positions.js` 的 `publishedNav`，股票用最新报价。`calculatePosition` 换算数量、单位成本，浏览器检查负收益、报价失败重试和原样保存精度。旧 `#/portfolio` 跳至 `#/assets?tab=funds`。查看基金估值与交易，修改或结算后回写当前账本，交易记录、挂单、分组和行情缓存使用 `ledger:<id>:realtime_*` 浏览器键。旧数据手动导入时按公布净值市值减历史收益还原成本，跳过已有持仓，仅补入已结算记录。用 `node --test apps/web/tests/portfolio/positions.test.js` 检查 014855 固定成本收益和同码资产隔离，浏览器检查挂单、切换账本及冲突后重新加载。验证账本切换和编辑、天天基金估算与公布净值日期、成本代替提示、穿透的来源和报告期。
+- **账本显示和穿透**　`portfolio/positions.js` 只在显示时将份额四舍五入至两位、成本价和单位净值至四位。单价旁显示报价日期或时间。`portfolio/components/exposure/ExposureView.vue` 组织来源筛选、明细表和披露信息，`ExposureFlow.vue` 绘制 SVG 穿透图，`exposure.js` 按股票配色，按穿透金额平方根缩放线宽。全量穿透图与明细表共用重合股票筛选，按账本中不同基金代码计数，直接持股不参与判定。浏览器检查超过 10 只股票同图展示、来源筛选、重合空态、放大缩小、Esc 关闭、窄屏和深色主题。运行 `node --test apps/web/tests/portfolio/*.test.js` 核对取整、筛选和图表金额。
 - **估值**　`data/funds/estimates.py` 映射估值，`data/pipelines/valuation.py` 同步净值和估值。
 - **数据采集**　`data/providers/eastmoney/` 和 `data/providers/tencent/` 对接上游。数据服务的 Python 客户端与字段转换在 `data/providers/data_bridge/client.py`、`mapper.py`。批量采集查 `data/pipelines/`。基金详情快照在 `data/cache/snapshots.py`。
 - **全局自选抽屉**　`app/WorkspaceLayout.vue` 在右侧固定箭头，从右侧滑入 `FundWatchlist.vue`，开关和对比状态归 `app/workspace.ts`。市场大盘右栏只展示新闻。检查[自选抽屉](docs/images/watchlist-drawer.png)的遮罩、Esc、关闭按钮和窄屏布局。回测中选择基金保留回测路由，其余普通选择进入基金详情。对比不足两只时从提示按钮重新打开抽屉。
@@ -92,7 +95,7 @@ npm --prefix services/data-bridge ci
 npm --prefix apps/web ci
 ```
 
-根目录和 `services/data-bridge/` 分别读取自己的 `.env`。仅在缺少本地配置且存在对应 `.env.example` 时复制，保留已有配置。Linux 和 WSL 可运行 `./一键启动.sh`，Windows 可运行 `一键启动.bat`。配置和示例均缺失时使用默认值。两个脚本共用 `scripts/dev/api_port.py`，优先使用显式设置的 `FLASK_PORT`，否则从 5000 至 5010 选择可用端口，导出给 Flask 和 Vite 代理。验证时访问工作台的 `/api/data/stats` 和数据服务的 `/api/health`，Linux 下按 Ctrl+C 检查三个服务均退出。
+根目录和 `services/data-bridge/` 分别读取自己的 `.env`。仅在缺少本地配置且存在对应 `.env.example` 时复制，保留已有配置。Linux 和 WSL 可运行 `./start.sh`，Windows 可运行 `start.bat`。配置和示例均缺失时使用默认值。两个脚本共用 `scripts/dev/api_port.py`，优先使用显式设置的 `FLASK_PORT`，否则从 5000 至 5010 选择可用端口，导出给 Flask 和 Vite 代理。验证时访问工作台的 `/api/data/stats` 和数据服务的 `/api/health`，Linux 下按 Ctrl+C 检查三个服务均退出。
 
 | 服务 | 根目录命令 | 默认端口 |
 | --- | --- | --- |
@@ -149,6 +152,7 @@ FundForge/
 │   │   │   │   └── overview.py
 │   │   │   ├── workspace/
 │   │   │   │   ├── __init__.py
+│   │   │   │   ├── ledgers.py
 │   │   │   │   ├── research.py
 │   │   │   │   └── watchlist.py
 │   │   │   ├── __init__.py
@@ -211,8 +215,16 @@ FundForge/
 │   │   │   │   │   ├── Dashboard.vue
 │   │   │   │   │   └── api.js
 │   │   │   │   ├── portfolio/
-│   │   │   │   │   └── components/
-│   │   │   │   │       └── FundRealtime.vue
+│   │   │   │   │   ├── components/
+│   │   │   │   │   │   ├── exposure/
+│   │   │   │   │   │   │   ├── ExposureFlow.vue
+│   │   │   │   │   │   │   ├── ExposureView.vue
+│   │   │   │   │   │   │   └── exposure.js
+│   │   │   │   │   │   ├── AssetLedger.vue
+│   │   │   │   │   │   ├── FundRealtime.vue
+│   │   │   │   │   │   └── LedgerEditor.vue
+│   │   │   │   │   ├── api.js
+│   │   │   │   │   └── positions.js
 │   │   │   │   ├── research/
 │   │   │   │   │   ├── components/
 │   │   │   │   │   │   ├── GroupAnalysis.vue
@@ -247,6 +259,10 @@ FundForge/
 │   │   │   ├── App.vue
 │   │   │   ├── main.js
 │   │   │   └── style.css
+│   │   ├── tests/
+│   │   │   └── portfolio/
+│   │   │       ├── exposure.test.js
+│   │   │       └── positions.test.js
 │   │   ├── index.html
 │   │   ├── package-lock.json
 │   │   ├── package.json
@@ -262,6 +278,9 @@ FundForge/
 │   ├── architecture/
 │   │   └── fundforge.md
 │   └── images/
+│       ├── workspace/
+│       │   ├── overview.png
+│       │   └── research.png
 │       ├── asset-search.png
 │       ├── fund-filings.png
 │       ├── fund-history.png
@@ -615,6 +634,7 @@ FundForge/
 │       │   │   │   │   ├── 0001_existing_dashboard.py
 │       │   │   │   │   ├── 0002_task_queue.py
 │       │   │   │   │   ├── 0003_fund_disclosure.py
+│       │   │   │   │   ├── 0004_asset_ledger.py
 │       │   │   │   │   └── __init__.py
 │       │   │   │   ├── __init__.py
 │       │   │   │   └── env.py
@@ -641,6 +661,8 @@ FundForge/
 │       │   └── sectors.py
 │       ├── portfolio/
 │       │   ├── __init__.py
+│       │   ├── exposure.py
+│       │   ├── ledgers.py
 │       │   └── watchlist.py
 │       ├── __init__.py
 │       ├── mcp_server.py
@@ -660,7 +682,8 @@ FundForge/
 │   ├── test_market_dashboard.py
 │   ├── test_mcp.py
 │   ├── test_platform.py
-│   └── test_storage.py
+│   ├── test_storage.py
+│   └── test_workspaces.py
 ├── .dockerignore
 ├── .gitignore
 ├── AGENTS.md
@@ -668,8 +691,8 @@ FundForge/
 ├── README.md
 ├── alembic.ini
 ├── pyproject.toml
-├── uv.lock
-├── 一键启动.bat
-└── 一键启动.sh
+├── start.bat
+├── start.sh
+└── uv.lock
 ```
 <!-- file-tree:end -->

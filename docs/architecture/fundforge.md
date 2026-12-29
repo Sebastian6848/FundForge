@@ -13,7 +13,7 @@
 | 自选、分组和估值 | `portfolio/`、`data/pipelines/valuation.py` | `tests/test_platform.py` |
 | 市场行情、快讯与投研 | `market/`、`data/markets/market.py`、`application/research.py` | `tests/test_platform.py` |
 
-表中业务路径相对于 `src/fundforge/`。Web 端从 `apps/web/src/app/router.ts` 查页面，从 `features/<业务>/api.js` 查请求。工作台导航和对比状态由 Pinia 管理。页面使用哈希路由，Flask 仅需提供首页和静态资源。开发时 Vite 按进程环境变量 `FLASK_PORT` 转发 `/api`，默认端口为 5000。一键启动脚本通过 `scripts/dev/api_port.py` 为 Flask 和 Vite 选择同一端口。跨域部署可在构建前配置 `VITE_API_BASE_URL`。
+表中业务路径相对于 `src/fundforge/`。Web 端从 `apps/web/src/app/router.ts` 查页面，从 `features/<业务>/api.js` 查请求。工作台导航和对比状态由 Pinia 管理。页面使用哈希路由，Flask 仅需提供首页和静态资源。开发时 Vite 按进程环境变量 `FLASK_PORT` 转发 `/api`，默认端口为 5000。`start.sh` 和 `start.bat` 通过 `scripts/dev/api_port.py` 为 Flask 和 Vite 选择同一端口。跨域部署可在构建前配置 `VITE_API_BASE_URL`。
 
 ## 统一金融数据层
 
@@ -64,7 +64,7 @@ TradingView 批量报价，时间为所标周期的起点。Yahoo Finance 提供
 
 现货贵金属来自集金号，`/api/market/gold/realtime` 在同一请求中获取现货和金店报价，以昨收计算日变化。中国黄金、周大福标记为 `retail`，页面展示最近一次金店报价及涨跌幅，不请求金价历史。缺少报价时间或价格的条目跳过，缺昨收时涨跌幅为空。期货日变化采用 Yahoo Finance 相邻两条日线收盘价，两个市场的交易日期和品种可能不同。
 
-热力图的 `movers` 按涨跌幅绝对值降序选取有名称的前五只股票，同幅度按市值降序，`leaders` 保留原市值排序。A 股明细按 TradingView 同一批样本的行业和细分板块分组，`industries` 中的 `stocks` 包含名称、代码、最新价、市值及日涨跌幅。缺少细分板块的股票归入对应行业的「未分类」。两级市值占比均以全体样本为分母，明细不调用独立的板块排行接口。热力图预取三个市场，切换时复用各自的结果。红绿各七档，涨跌幅绝对值以 0.25%、0.5%、1%、1.5%、2%、3% 为分界。热力图使用 TradingView 行业分类。按证券类别的发行在外股数乘最新价，避免多股类重复计入整家公司市值。缺少行业、股数、价格或涨跌幅的证券不计入。以股数不变为假设，用各证券当前市值除以 1 加日收益率估算昨收市值，行业涨跌幅为行业当前总市值与估算昨收总市值之比减一。结果属于样本统计，与官方行业指数可能不同。
+热力图的 `movers` 按涨跌幅绝对值降序选取有名称的前五只股票，同幅度按市值降序，`leaders` 保留原市值排序。A 股、标普 500 和中概股明细按 TradingView 同一批样本的行业和细分板块分组，`industries` 中的 `stocks` 包含名称、代码、最新价、市值及日涨跌幅。缺少细分板块的股票归入对应行业的「未分类」。两级市值占比均以全体样本为分母，明细不调用独立的板块排行接口。热力图按行业涨跌幅绝对值分配面积，普通视图使用行业大类，放大后按大类和细分行业联合标识绘制全部细分板块，可按大类筛选。持平板块在放大图下方单列。悬浮提示与明细中的市值占比仍按市值计算。热力图预取三个市场，切换时复用各自的结果。红绿各七档，涨跌幅绝对值以 0.25%、0.5%、1%、1.5%、2%、3% 为分界。热力图使用 TradingView 行业分类。按证券类别的发行在外股数乘最新价，避免多股类重复计入整家公司市值。缺少行业、股数、价格或涨跌幅的证券不计入。以股数不变为假设，用各证券当前市值除以 1 加日收益率估算昨收市值，行业涨跌幅为行业当前总市值与估算昨收总市值之比减一。结果属于样本统计，与官方行业指数可能不同。
 
 实现参考 [World Monitor](https://github.com/koala73/worldmonitor) 的多频道聚合、[TradingView Screener](https://github.com/shner-elmo/TradingView-Screener) 的字段选择和 [CNN Fear & Greed](https://github.com/tjdwls101010/CNN-Fear-Greed/blob/main/docs/wiki/architecture.md) 的情绪数据接口。交易日历复用 [exchange_calendars](https://github.com/gerrymanoim/exchange_calendars)，上海按[上交所 2027 年休市安排](https://www.sse.com.cn/disclosure/dealinstruc/closed/c/c_20261224_10842072.shtml)补充。
 
@@ -128,6 +128,12 @@ Python、MCP 使用同名能力。HTTP 使用 `GET /api/stock/<code>/<路径>`�
 - `money_market` 保存最多 90 个披露日的万份收益（元）及七日年化（%）。基金估值与正式净值分开，新浪估值时间晚于净值日时才补入实时估值。缺少普通单位净值时不构造虚拟序列。
 - 同花顺、东方财富、新浪、巨潮、集思录按实际站点区分。天天基金、基金移动接口和 AKShare 东财封装共用东财上游，数据桥是传输层。多条请求路径无法消除同一上游的故障。`public_funds.get` 使用有界进程缓存，连续三次连接失败、403、429 或服务端错误后对该主机冷却 60 秒。
 - 对照了[天天基金详情](https://fund.eastmoney.com/110022.html)、[laicai 的持仓解析](https://github.com/SnowWarri0r/laicai/blob/d63e786/services/fund_holdings.py)、[real-time-fund 的移动端持仓和新浪估值](https://github.com/hzm0321/real-time-fund/blob/1a02c83/app/api/fund.js)与 [daily_stock_analysis 的失败冷却](https://github.com/ZhuLinsen/daily_stock_analysis/blob/80f0582/data_provider/efinance_fetcher.py)。
+
+### 本地资产账本
+
+同源 `GET /api/ledgers` 对应 `FundForge.list_ledgers()`。用 `POST /api/ledgers` 提交 `name` 和完整的 `positions` 数组。每行含 `kind`、`name`、`units`，基金和 A 股分别用 `fund`、`stock`，另填六位字符串 `code` 与单位成本 `cost`。现金用 `cash`，数量为人民币余额。修改时携带 `id` 和 `revision`，版本冲突返回 409。SDK 和 MCP 的 `save_ledger` 使用 `ledger_id` 指定已有账本。持仓以整本快照存入 SQLite，不会执行交易。
+
+`GET /api/ledgers/<id>?penetrate=1` 对应 `analyze_ledger(ledger_id, penetrate=True)`。市值按数量乘单价计算，股票使用行情价，返回相对昨收的日涨跌幅 `change_pct`（百分点，缺失时不显示数值），基金优先使用日期晚于净值日的估算，再取公布净值。缺少报价标记成本代替。敞口按股票代码合并，金额为直接持股市值加各基金市值乘以披露比例，分母为包含现金的总资产。报告期和披露来源逐只保留，无法识别的部分不分配。
 
 ### MCP 和自动化
 

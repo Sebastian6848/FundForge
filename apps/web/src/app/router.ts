@@ -8,6 +8,10 @@ const researchList = () => import('../features/research/components/ResearchList.
 export const router = createRouter({
   history: createWebHashHistory(),
   routes: [
+    {
+      path: '/assets', name: 'assets', meta: { title: '资产账本' },
+      component: () => import('../features/portfolio/components/AssetLedger.vue')
+    },
     { path: '/', name: 'dashboard', component: dashboard, meta: { title: '市场大盘' } },
     { path: '/stock', name: 'stockList', component: researchList, props: { kind: 'stock' }, meta: { title: '个股研究' } },
     { path: '/fund', name: 'fundList', component: researchList, props: { kind: 'fund' }, meta: { title: '基金研究' } },
@@ -22,11 +26,7 @@ export const router = createRouter({
       component: () => import('../features/funds/components/FundDetail.vue'),
       props: route => ({ fundCode: route.params.code, onNavigateToFund: useWorkspace().openFund })
     },
-    {
-      path: '/portfolio', name: 'portfolio', meta: { title: '估值与持仓' },
-      component: () => import('../features/portfolio/components/FundRealtime.vue'),
-      props: () => ({ onViewDetail: useWorkspace().openFund })
-    },
+    { path: '/portfolio', redirect: '/assets?tab=funds' },
     {
       path: '/research', name: 'research', meta: { title: '投研看板' },
       component: () => import('../features/research/components/ResearchDashboard.vue'),

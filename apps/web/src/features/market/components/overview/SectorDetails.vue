@@ -1,21 +1,21 @@
 <template>
   <div ref="list" class="details">
     <div class="row headings">
-      <span>{{ mainland ? '行业 / 细分板块' : '行业' }}</span
+      <span>行业 / 细分板块</span
       ><span>涨跌幅</span><span>市值占比</span><span>上涨 / 样本</span>
     </div>
     <div v-for="row in rows" :key="row.name">
       <button
         class="row sector"
-        :aria-expanded="mainland ? sector === row.name : undefined"
+        :aria-expanded="sector === row.name"
         @click="toggle(row.name, $event.currentTarget)"
       >
-        <span><i v-if="mainland" aria-hidden="true"></i>{{ row.name }}</span>
+        <span><i aria-hidden="true"></i>{{ row.name }}</span>
         <b :class="direction(row.pct)">{{ signed(row.pct) }}%</b>
         <span>{{ ((row.cap / total) * 100).toFixed(2) }}%</span>
         <span>{{ row.gainers }} / {{ row.count }}</span>
       </button>
-      <div v-if="mainland && sector === row.name" class="groups">
+      <div v-if="sector === row.name" class="groups">
         <p v-if="!row.industries?.length">暂无细分板块数据</p>
         <div v-for="group in row.industries" :key="group.name">
           <button
@@ -58,7 +58,7 @@
 <script setup>
 import { computed, nextTick, ref, watch } from 'vue'
 import { direction, signed } from './feed'
-const props = defineProps({ rows: Array, total: Number, mainland: Boolean })
+const props = defineProps({ rows: Array, total: Number })
 const emit = defineEmits(['choose'])
 const sector = ref('')
 const industry = ref('')
@@ -80,7 +80,7 @@ function toggleIndustry(name, button) {
 function toggle(name, button) {
   sector.value = sector.value === name ? '' : name
   industry.value = ''
-  if (props.mainland && sector.value) reveal(button)
+  if (sector.value) reveal(button)
   emit('choose', name)
 }
 watch(industry, () => {

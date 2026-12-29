@@ -37,6 +37,33 @@ class FundForge:
     stock_intraday = staticmethod(gateway.stock_intraday)
     kline = staticmethod(gateway.kline)
 
+    @staticmethod
+    def fund_estimate(code: str) -> dict:
+        """Tiantian Fund intraday estimate and published unit NAV."""
+        return gateway.fund_estimate(_normalize_fund_code(code)) or {}
+
+    def list_ledgers(self) -> dict:
+        from fundforge.portfolio.ledgers import list_ledgers
+
+        with self.sessions() as db:
+            return list_ledgers(db)
+
+    def save_ledger(self, name: str, positions: list[dict], ledger_id: int = 0, revision: int = 0) -> dict:
+        """Create or replace a CNY book with user consent. For replacement supply current ledger_id and revision.
+        Each position needs kind (fund/stock/cash), name, units (cash balance for cash),
+        six-digit code and unit cost (both omitted for cash). Always submit the full list.
+        """
+        from fundforge.portfolio.ledgers import save_ledger
+
+        with self.sessions() as db, db.begin():
+            return save_ledger(db, name, positions, ledger_id, revision)
+
+    def analyze_ledger(self, ledger_id: int, penetrate: bool = False) -> dict:
+        """Value a CNY book. Set penetrate for reported fund stocks and overlapping exposure."""
+        from fundforge.portfolio.exposure import analyze
+
+        return analyze(self, ledger_id, penetrate)
+
     def holdings(self, code: str, report_date: str = "", source: str = "auto") -> dict:
         with self.sessions() as db, db.begin():
             return self.data.holdings(code, report_date, source, db=db)

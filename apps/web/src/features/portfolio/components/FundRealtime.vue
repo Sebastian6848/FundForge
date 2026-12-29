@@ -1,10 +1,11 @@
 <template>
   <div class="realtime-container">
     <div class="top-row">
-      <button class="btn btn-primary add-fund-trigger" @click="openAddFundModal">
+      <button class="btn btn-primary add-fund-trigger" @click="$emit('add')">
         + 添加基金
       </button>
-      <button class="btn btn-blue" @click="refreshAll" :disabled="refreshing || funds.length === 0">
+      <button class="btn btn-blue" @click="openAddFundModal">仅跟踪</button>
+      <button class="btn btn-blue" @click="$emit('refresh'); refreshAll()" :disabled="refreshing || funds.length === 0">
         {{ refreshing ? '刷新中...' : '刷新估值' }}
       </button>
       <div class="sort-box">
@@ -15,18 +16,20 @@
           <option value="totalProfitDesc">持有收益从高到低</option>
         </select>
       </div>
+      <button v-if="hasLegacy" class="btn btn-blue" @click="importLegacy">导入旧基金持仓</button>
       <button class="btn btn-blue" @click="exportData">导出数据</button>
       <label class="btn btn-green" for="import-file">导入数据</label>
       <input id="import-file" class="hidden-file" type="file" accept="application/json" @change="importData" />
     </div>
 
+    <p v-if="missingPrice" role="status">部分持仓尚无净值，暂不显示汇总收益。{{ refreshing ? '正在更新…' : '请刷新估值。' }}</p>
     <!-- Overview Box -->
     <div class="overview-box">
       <div class="overview-head">
-        <div class="title-with-icon">📊 投资总览<span v-if="activeTab.startsWith('group_')" class="scope-tag">{{ portfolioGroups.find(g => 'group_' + g.id === activeTab)?.name || '' }}</span><span v-else-if="activeTab==='rebalance'" class="scope-tag">再平衡</span><span v-else-if="activeTab==='dividend'" class="scope-tag">红利低波</span></div>
-        <div class="meta-info">实时数据来自互联网，仅供参考。数据更新时间: {{ nowTime }}</div>
+        <div class="title-with-icon">基金持仓<span v-if="activeTab.startsWith('group_')" class="scope-tag">{{ portfolioGroups.find(g => 'group_' + g.id === activeTab)?.name || '' }}</span><span v-else-if="activeTab==='rebalance'" class="scope-tag">再平衡</span><span v-else-if="activeTab==='dividend'" class="scope-tag">红利低波</span></div>
+        <div class="meta-info">持仓收益率 =（当前市值 − 持仓成本）÷ 持仓成本 · 更新于 {{ nowTime }}</div>
       </div>
-      <div class="overview-grid" v-if="hasHoldings">
+      <div class="overview-grid" v-if="hasHoldings && !missingPrice">
         <div class="overview-cell purple">
           <div class="cell-label">总市值</div>
           <div class="cell-val">¥{{ totalAsset.toFixed(2) }}</div>
@@ -40,19 +43,19 @@
           <div class="cell-val" :class="profitTotalClass">{{ totalProfitTotal >= 0 ? '+' : '' }}¥{{ totalProfitTotal.toFixed(2) }}</div>
         </div>
         <div class="overview-cell">
-          <div class="cell-label">收益率</div>
-          <div class="cell-val" :class="profitTotalClass">{{ totalReturnRate >= 0 ? '+' : '' }}{{ totalReturnRate.toFixed(2) }}%</div>
+          <div class="cell-label">持仓收益率</div>
+          <div class="cell-val" :class="profitTotalClass">{{ totalCost ? formatChange(totalReturnRate) : '—' }}</div>
         </div>
         <div class="overview-cell">
           <div class="cell-label">今日盈亏</div>
           <div class="cell-val" :class="profitTodayClass">{{ totalProfitToday >= 0 ? '+' : '' }}¥{{ totalProfitToday.toFixed(2) }}</div>
         </div>
         <div class="overview-cell">
-          <div class="cell-label">今日收益</div>
+          <div class="cell-label">今日涨跌幅</div>
           <div class="cell-val" :class="profitTodayClass">{{ todayReturnRate >= 0 ? '+' : '' }}{{ todayReturnRate.toFixed(2) }}%</div>
         </div>
       </div>
-      <div v-else class="overview-grid empty-hint">暂未设置持仓</div>
+      <div v-else class="overview-grid empty-hint">{{ missingPrice ? '等待净值' : '暂未设置持仓' }}</div>
     </div>
 
     <!-- 挂起交易提示 -->
@@ -65,7 +68,7 @@
         <div class="pending-item" v-for="txn in pendingTxns" :key="txn.id">
           <span class="p-type" :class="txn.type">{{ txn.type === 'buy' ? '买入' : '卖出' }}</span>
           <span class="p-name">{{ txn.fundName }}</span>
-          <span class="p-val">{{ txn.type === 'buy' ? '¥' + txn.inputValue.toFixed(2) : txn.inputValue.toFixed(2) + ' 份' }}</span>
+          <span class="p-val">{{ txn.type === 'buy' ? '¥' + txn.inputValue.toFixed(2) : formatShare(txn.inputValue) + ' 份' }}</span>
           <span class="p-date">交易日 {{ txn.tradeDate }}</span>
           <button class="btn-cancel-txn" @click="cancelPendingTxn(txn.id)">取消</button>
         </div>
@@ -75,7 +78,7 @@
     <!-- Tabs -->
     <div class="content-tabs">
       <div class="ctab" :class="{active: activeTab==='all'}" @click="activeTab='all'">
-        👜 基金持仓
+        全部基金
       </div>
       <div
         v-for="g in portfolioGroups"
@@ -85,10 +88,10 @@
         @click="activeTab = 'group_' + g.id"
         @contextmenu.prevent="openGroupContextMenu($event, g.id)"
       >
-        📁 {{ g.name }}
+        {{ g.name }}
       </div>
-      <button class="ctab btn-add-group" @click="openAddGroupModal" title="新建分组">+ 📁</button>
-      <div v-if="hasRebalanceFunds" class="ctab" :class="{active: activeTab==='rebalance'}" @click="activeTab='rebalance'">⚖️ 再平衡管理</div>
+      <button class="ctab btn-add-group" @click="openAddGroupModal" title="新建分组">＋ 新建分组</button>
+      <div v-if="hasRebalanceFunds" class="ctab" :class="{active: activeTab==='rebalance'}" @click="activeTab='rebalance'">再平衡管理</div>
       <label v-if="activeTab === 'rebalance'" class="threshold-label" @click.stop>
         ≥<input v-model.number="rebalanceThreshold" type="number" min="1" step="1" class="threshold-input" />%
       </label>
@@ -120,7 +123,7 @@
       >
         <div class="card-head">
           <button class="c-title detail-link" @click.stop="openFundDetail(fund)" title="查看基金详情">{{ fund.name }}</button>
-          <button class="btn-del" @click.stop="removeFund(fund.code)">删除</button>
+          <button v-if="!holdings[fund.code]" class="btn-del" @click.stop="removeFund(fund.code)">删除</button>
         </div>
         <div class="c-tags">
           <span class="tag code-tag">{{ fund.code }}</span>
@@ -132,7 +135,7 @@
               :value="fundGroupMap[fund.code] || ''"
               @change="assignFundToGroup(fund.code, $event.target.value || null)"
             >
-              <option value="">📂 未分组</option>
+              <option value="">未分组</option>
               <option v-for="g in portfolioGroups" :key="g.id" :value="g.id">{{ g.name }}</option>
             </select>
           </div>
@@ -153,11 +156,13 @@
           </div>
         </div>
 
+        <div v-if="!Number(fund.dwjz)" class="c-hero">暂无公布净值</div>
+        <template v-else>
         <div class="c-hero">
           <div class="hero-metric">
             <div class="hero-chip" :class="getChangeClass(fund.gszzl)">{{ formatChange(fund.gszzl) }}</div>
             <div class="hero-label">{{ getPriceStatusLabel(fund) }}涨跌</div>
-            <div class="hero-sub">单位净值 {{ fund.dwjz || '-' }}</div>
+            <div class="hero-sub">单位净值 {{ formatPrice(fund.dwjz) }}</div>
           </div>
           <div class="hero-metric" v-if="holdings[fund.code]">
             <div class="hero-chip" :class="getHoldingProfitTodayClass(fund)">
@@ -171,8 +176,8 @@
         <div class="c-holdings-area">
           <div class="c-h-head">
             <span class="c-h-title">
-              👜 持仓信息
-              <button class="c-h-pen" @click.stop="openTradeHistory(fund)">📄 {{ getFundTradeRecords(fund).length }}笔</button>
+              持仓信息
+              <button class="c-h-pen" @click.stop="openTradeHistory(fund)">交易 {{ getFundTradeRecords(fund).length }} 笔</button>
             </span>
             <div class="c-h-actions">
               <button class="btn-sm b-trade" @click.stop="openTradeModal(fund, 'buy')">买卖</button>
@@ -182,18 +187,18 @@
           <div class="c-h-grid" v-if="holdings[fund.code]">
             <div class="grid-box">
               <div class="g-label">持有份额</div>
-              <div class="g-val">{{ holdings[fund.code].share.toFixed(2) }}</div>
+              <div class="g-val">{{ formatShare(holdings[fund.code].share) }}</div>
             </div>
             <div class="grid-box">
               <div class="g-label">平均成本</div>
-              <div class="g-val">{{ holdings[fund.code].cost.toFixed(4) }}</div>
+              <div class="g-val">{{ formatPrice(holdings[fund.code].cost) }}</div>
             </div>
             <div class="grid-box">
               <div class="g-label">当前市值</div>
               <div class="g-val">¥{{ getHoldingEstimatedAmount(fund).toFixed(2) }}</div>
             </div>
             <div class="grid-box">
-              <div class="g-label">持仓金额</div>
+              <div class="g-label" title="按最新公布净值计算">公布市值</div>
               <div class="g-val">¥{{ getHoldingAmount(fund).toFixed(2) }}</div>
             </div>
             <div class="grid-box">
@@ -203,9 +208,9 @@
               </div>
             </div>
             <div class="grid-box">
-              <div class="g-label">收益率</div>
+              <div class="g-label">持仓收益率</div>
               <div class="g-val" :class="getHoldingProfitTotalClass(fund)">
-                {{ getHoldingReturnRate(fund) >= 0 ? '+' : '' }}{{ getHoldingReturnRate(fund).toFixed(2) }}%
+                {{ holdings[fund.code].cost ? formatChange(getHoldingReturnRate(fund)) : '—' }}
               </div>
             </div>
           </div>
@@ -214,6 +219,7 @@
           </div>
         </div>
 
+        </template>
         <div class="c-chart">
           <svg v-if="getFundMiniChart3m(fund).points.length > 1" viewBox="0 0 110 64" preserveAspectRatio="none" class="c-svg">
             <line class="c-axis" x1="20" y1="28" x2="106" y2="28"></line>
@@ -266,14 +272,14 @@
       <div class="portfolio-empty-icon">📌</div>
       <div class="portfolio-empty-title">{{ emptyTitle }}</div>
       <div class="portfolio-empty-hint">{{ emptyHint }}</div>
-      <button class="btn btn-primary" @click="openAddFundModal">+ 添加基金</button>
+      <button class="btn btn-primary" @click="$emit('add')">+ 添加基金</button>
     </div>
     
 <!-- Modals retained -->
     <div v-if="addFundModalOpen" class="modal-overlay" @click.self="closeAddFundModal">
       <div class="modal-box add-fund-modal">
         <div class="modal-title-row">
-          <h3>添加基金</h3>
+          <h3>跟踪基金（不录入持仓）</h3>
           <button class="modal-close" @click="closeAddFundModal" aria-label="关闭">×</button>
         </div>
 
@@ -327,7 +333,7 @@
           <div class="fund-nav-info">
             <div>
               <span class="nav-label">上一交易日净值</span>
-              <span class="nav-value">{{ holdingModal.fund?.dwjz || '-' }}</span>
+              <span class="nav-value">{{ formatPrice(holdingModal.fund?.dwjz) }}</span>
             </div>
             <span class="nav-date" v-if="holdingModal.fund?.jzrq">{{ holdingModal.fund.jzrq }}</span>
           </div>
@@ -359,7 +365,7 @@
           </div>
 
           <div class="trade-nav-derived" v-if="getTradeNav() > 0">
-            <span>参考净值：¥{{ getTradeNav().toFixed(4) }}</span>
+            <span>参考净值：¥{{ formatPrice(getTradeNav()) }}</span>
             <span class="nav-date-hint" v-if="tradeForm.tradeDate === todayDate && !hasExactNavForDate(holdingModal.fund, todayDate)">⚠️ 当日净值未公布，交易将挂起</span>
             <span class="nav-date-hint confirmed" v-else-if="tradeForm.tradeDate === todayDate && hasExactNavForDate(holdingModal.fund, todayDate)">✓ 当日净值已公布</span>
           </div>
@@ -378,12 +384,12 @@
             </div>
             <div class="trade-inline-hint" v-if="tradeForm.inputValue && getTradeNav() > 0">
               <template v-if="tradeForm.type === 'buy'">
-                <span>折算份额 {{ (tradeForm.inputValue / getTradeNav()).toFixed(2) }} 份</span>
-                <span>交易后总份额 {{ getTradeResultShares().toFixed(2) }} 份</span>
+                <span>折算份额 {{ formatShare(tradeForm.inputValue / getTradeNav()) }} 份</span>
+                <span>交易后总份额 {{ formatShare(getTradeResultShares()) }} 份</span>
               </template>
               <template v-else>
                 <span>预计到账 ¥{{ (tradeForm.inputValue * getTradeNav()).toFixed(2) }}</span>
-                <span>交易后剩余份额 {{ getTradeResultShares().toFixed(2) }} 份</span>
+                <span>交易后剩余份额 {{ formatShare(getTradeResultShares()) }} 份</span>
                 <span class="warning" v-if="getTradeResultShares() < 0">份额不足</span>
               </template>
             </div>
@@ -475,21 +481,21 @@
 
         <div class="set-holding-form">
           <div class="form-group elegant-input-group">
-            <label>持有金额 (元)</label>
+            <label>按公布净值的持有金额 (元)</label>
             <div class="input-wrapper">
               <span class="prefix">¥</span>
               <input v-model.number="editForm.amount" type="number" step="any" placeholder="请输入当前持有金额" class="modal-input no-border highlight" />
             </div>
           </div>
           <div class="form-group elegant-input-group">
-            <label>持有收益 (元)</label>
+            <label>按公布净值的持有收益 (元)</label>
             <div class="input-wrapper">
               <span class="prefix">¥</span>
               <input v-model.number="editForm.profit" type="number" step="any" placeholder="0" class="modal-input no-border" />
             </div>
           </div>
           <div class="form-group elegant-input-group" v-if="editForm.fund">
-            <label class="hint-label">份额按最新公布净值 ¥{{ parseFloat(editForm.fund.dwjz || '').toFixed(4) || '—' }} 自动计算</label>
+            <label class="hint-label">份额按最新公布净值 ¥{{ formatPrice(editForm.fund.dwjz) }} 自动计算</label>
           </div>
           <div class="modal-actions elegant-actions">
             <button class="elegant-btn-cancel" @click="closeEditModal">取消</button>
@@ -502,12 +508,29 @@
 </template>
 <script>
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
+import { loadFundQuote } from '../api'
+import { formatPrice, formatUnits, calculatePosition, publishedNav, getDateText, fundPositions, holdingReturn, restoreHoldings } from '../positions'
 import { fundAPI } from '../../funds/api'
 
 export default {
   name: 'FundRealtime',
-  emits: ['view-detail'],
+  props: { book: { type: Object, required: true }, saveBook: { type: Function, required: true } },
+  emits: ['view-detail', 'add', 'refresh'],
   setup(props, { emit }) {
+    const prefix = 'ledger:' + props.book.id + ':'
+    const storage = {
+      getItem: key => localStorage.getItem(prefix + key),
+      setItem: (key, value) => localStorage.setItem(prefix + key, value)
+    }
+    let disposed = false
+    const hasLegacy = !!(localStorage.getItem('realtime_holdings') || localStorage.getItem('realtime_trade_records'))
+    const commit = async (next, list = funds.value) => {
+      if (disposed) return false
+      const positions = fundPositions(props.book, next, list)
+      if (!await props.saveBook({ ...props.book, positions })) return false
+      holdings.value = next
+      return true
+    }
     // ==================== 状态 ====================
     const funds = ref([])
     const holdings = ref({})  // { code: { share, cost } }
@@ -633,6 +656,7 @@ export default {
       return '点击添加基金后，搜索基金名称或代码即可加入持仓列表'
     })
 
+    const missingPrice = computed(() => displayFunds.value.some(f => holdings.value[f.code] && !Number(f.dwjz)))
     const hasHoldings = computed(() => {
       return displayFunds.value.some(f => holdings.value[f.code] && holdings.value[f.code].share)
     })
@@ -692,7 +716,7 @@ export default {
       let total = 0
       scope.forEach(fund => {
         const h = holdings.value[fund.code]
-        if (h && h.share && h.cost) {
+        if (h && h.share) {
           total += getHoldingProfitTotal(fund)
         }
       })
@@ -704,18 +728,14 @@ export default {
       let total = 0
       scope.forEach(fund => {
         const h = holdings.value[fund.code]
-        if (h && h.share && h.cost) {
+        if (h && h.share) {
           total += h.share * h.cost
         }
       })
       return total
     })
 
-    const totalReturnRate = computed(() => {
-      const principal = totalAsset.value - totalProfitTotal.value
-      if (!principal) return 0
-      return (totalProfitTotal.value / principal) * 100
-    })
+    const totalReturnRate = computed(() => holdingReturn(totalProfitTotal.value, totalCost.value))
 
     const todayReturnRate = computed(() => {
       if (!totalPreviousAsset.value) return 0
@@ -740,23 +760,13 @@ export default {
 
     const formatGsz = (fund) => {
       const price = getCurrentPrice(fund)
-      return price ? price.toFixed(4) : '-'
+      return price ? formatPrice(price) : '—'
     }
 
     const formatChange = (val) => {
       const num = typeof val === 'number' ? val : parseFloat(val)
       if (isNaN(num)) return '-'
       return (num >= 0 ? '+' : '') + num.toFixed(2) + '%'
-    }
-
-    const getDateText = (value) => {
-      if (!value) return ''
-      const text = String(value)
-      const matched = text.match(/(\d{4})[-/](\d{1,2})[-/](\d{1,2})/)
-      if (matched) {
-        return `${matched[1]}-${String(matched[2]).padStart(2, '0')}-${String(matched[3]).padStart(2, '0')}`
-      }
-      return ''
     }
 
     const hasFreshEstimate = (fund) => {
@@ -822,60 +832,10 @@ export default {
       return h.share * (gsz - dwjz)
     }
 
-    const getHoldingProfitTotal = (fund) => {
-      const h = holdings.value[fund.code]
-      if (!h || !h.share || !h.cost) return 0
-      const stored = h.profit ?? 0
-      return hasFreshEstimate(fund) ? stored + getHoldingProfitToday(fund) : stored
-    }
-
-    const getHoldingPrincipalAmount = (fund) => {
-      return getHoldingAmount(fund) - getHoldingProfitTotal(fund)
-    }
-
-    const getHoldingReturnRate = (fund) => {
-      const principal = getHoldingPrincipalAmount(fund)
-      if (!principal) return 0
-      return (getHoldingProfitTotal(fund) / principal) * 100
-    }
-
-    const ensureProfitNavDates = (fundList = funds.value) => {
-      let changed = false
-      const newHoldings = { ...holdings.value }
-      fundList.forEach(fund => {
-        const h = newHoldings[fund.code]
-        const navDate = getDateText(fund?.jzrq)
-        if (h && h.share && navDate && !h.profit_nav_date) {
-          newHoldings[fund.code] = { ...h, profit_nav_date: navDate }
-          changed = true
-        }
-      })
-      if (changed) {
-        holdings.value = newHoldings
-        localStorage.setItem('realtime_holdings', JSON.stringify(newHoldings))
-      }
-    }
-
-    const settleOfficialNavProfits = (fundList = funds.value) => {
-      let changed = false
-      const newHoldings = { ...holdings.value }
-      fundList.forEach(fund => {
-        const h = newHoldings[fund.code]
-        const navDate = getDateText(fund?.jzrq)
-        if (!h || !h.share || !navDate || hasFreshEstimate(fund)) return
-        if (h.profit_nav_date && h.profit_nav_date >= navDate) return
-
-        newHoldings[fund.code] = {
-          ...h,
-          profit: parseFloat(((h.profit ?? 0) + getHoldingProfitToday(fund)).toFixed(2)),
-          profit_nav_date: navDate
-        }
-        changed = true
-      })
-      if (changed) {
-        holdings.value = newHoldings
-        localStorage.setItem('realtime_holdings', JSON.stringify(newHoldings))
-      }
+    const getHoldingProfitTotal = fund => getHoldingEstimatedAmount(fund) - getHoldingCostAmount(fund)
+    const getHoldingReturnRate = fund => {
+      const principal = getHoldingCostAmount(fund)
+      return holdingReturn(getHoldingProfitTotal(fund), principal)
     }
 
     const getHoldingProfitTodayClass = (fund) => getValueClass(getHoldingProfitToday(fund))
@@ -894,13 +854,10 @@ export default {
       return Number.isFinite(num) ? num.toFixed(2) : '0.00'
     }
 
-    const formatShare = (value) => {
-      const num = Number(value)
-      return Number.isFinite(num) ? num.toFixed(2) : '0.00'
-    }
+    const formatShare = formatUnits
 
     const saveTradeRecords = () => {
-      localStorage.setItem('realtime_trade_records', JSON.stringify(tradeRecords.value))
+      storage.setItem('realtime_trade_records', JSON.stringify(tradeRecords.value))
     }
 
     const buildTradeRecord = (fund, type, inputValue, nav, tradeDate, status = 'settled', txnId = '') => {
@@ -968,7 +925,7 @@ export default {
         next.add(code)
       }
       collapsedCodes.value = next
-      localStorage.setItem('realtime_collapsed', JSON.stringify([...next]))
+      storage.setItem('realtime_collapsed', JSON.stringify([...next]))
     }
 
     const isSelected = (code) => selectedFunds.value.some(f => f.CODE === code)
@@ -1023,28 +980,9 @@ export default {
       const realtime = detail?.realtime_estimate || {}
       const basic = detail?.basic_info || {}
       const changeNum = Number(realtime.estimate_change)
-      const trend = Array.isArray(detail?.net_worth_trend) ? detail.net_worth_trend : []
-      const trendNavPoints = trend
-        .map(item => {
-          const nav = Number(item?.net_worth ?? item?.y ?? item?.value)
-          let date = item?.date ? String(item.date).slice(0, 10) : ''
-          if (!date && item?.x) {
-            const ts = Number(item.x)
-            if (Number.isFinite(ts)) date = new Date(ts).toISOString().slice(0, 10)
-          }
-          return Number.isFinite(nav) && nav > 0 && date ? { date, nav } : null
-        })
-        .filter(Boolean)
-        .sort((a, b) => a.date.localeCompare(b.date))
-      const latestTrendNav = trendNavPoints[trendNavPoints.length - 1]
-      const previousTrendNav = trendNavPoints[trendNavPoints.length - 2]
-      const realtimeNavDate = getDateText(realtime.net_worth_date)
-      const latestOfficialNav = latestTrendNav && (!realtimeNavDate || latestTrendNav.date >= realtimeNavDate)
-        ? latestTrendNav
-        : null
-      const effectiveNavDate = latestOfficialNav?.date || realtimeNavDate
+      const { trend, latestOfficialNav, effectiveNavDate, previousTrendNav } = publishedNav(detail)
       const realtimeEstimateDate = getDateText(realtime.estimate_time)
-      const shouldUseEstimateChange = !!realtimeEstimateDate && !!effectiveNavDate && realtimeEstimateDate > effectiveNavDate
+      const shouldUseEstimateChange = Number(realtime.estimate_value) > 0 && !!realtimeEstimateDate && !!effectiveNavDate && realtimeEstimateDate > effectiveNavDate
       const estimatedNav = Number(realtime.estimate_value)
       const baseOfficialNav = latestOfficialNav?.nav ?? Number(realtime.net_worth)
       const estimateChangeFromNav = shouldUseEstimateChange
@@ -1053,8 +991,8 @@ export default {
         && baseOfficialNav > 0
           ? ((estimatedNav - baseOfficialNav) / baseOfficialNav) * 100
           : null
-      const officialChange = latestOfficialNav && previousTrendNav?.nav
-        ? ((latestOfficialNav.nav - previousTrendNav.nav) / previousTrendNav.nav) * 100
+      const officialChange = baseOfficialNav > 0 && previousTrendNav?.nav
+        ? ((baseOfficialNav - previousTrendNav.nav) / previousTrendNav.nav) * 100
         : null
       return {
         code: realtime.fund_code || basic.fund_code || fallbackCode,
@@ -1066,7 +1004,7 @@ export default {
         jzrq: latestOfficialNav ? latestOfficialNav.date : realtime.net_worth_date,
         gszzl: shouldUseEstimateChange
           ? (Number.isFinite(estimateChangeFromNav) ? estimateChangeFromNav : (Number.isFinite(changeNum) ? changeNum : 0))
-          : (latestOfficialNav && Number.isFinite(officialChange)
+          : (Number.isFinite(officialChange)
             ? officialChange
             : (Number.isFinite(changeNum) ? changeNum : 0)),
         holdings: mapPortfolioHoldings(detail?.portfolio),
@@ -1105,6 +1043,7 @@ export default {
     }
 
     const getFundNavByDate = (fund, dateStr) => {
+      if (dateStr && dateStr === getDateText(fund?.jzrq)) return getLatestPublishedPrice(fund)
       const trend = getFundTrendSeries(fund)
       if (!trend.length) return parseFloat(fund?.dwjz) || 0
       const target = String(dateStr || '').slice(0, 10)
@@ -1123,6 +1062,7 @@ export default {
 
     // 判断净值走势中是否有精确匹配 dateStr 的净值数据点
     const hasExactNavForDate = (fund, dateStr) => {
+      if (dateStr && dateStr === getDateText(fund?.jzrq) && getLatestPublishedPrice(fund)) return true
       const trend = getFundTrendSeries(fund)
       if (!trend.length) return false
       const target = String(dateStr || '').slice(0, 10)
@@ -1318,20 +1258,7 @@ export default {
     }
 
     // 通过后端接口获取基金数据
-    const fetchFundData = async (code) => {
-      try {
-        const freshRes = await fundAPI.getFundCompareData(code, true)
-        return mapFundDetailToRealtime(freshRes?.data || {}, code)
-      } catch (e) {
-        try {
-          const res = await fundAPI.getFundDetail(code)
-          return mapFundDetailToRealtime(res?.data || {}, code)
-        } catch {
-          const cachedRes = await fundAPI.getFundCompareData(code)
-          return mapFundDetailToRealtime(cachedRes?.data || {}, code)
-        }
-      }
-    }
+    const fetchFundData = async code => mapFundDetailToRealtime(await loadFundQuote(code), code)
 
     // 从自选添加
     const addFundToRealtime = async (fundInfo) => {
@@ -1347,9 +1274,9 @@ export default {
       try {
         const data = await fetchFundData(String(code))
         funds.value = [...funds.value, data]
-        localStorage.setItem('realtime_funds', JSON.stringify(funds.value))
+        storage.setItem('realtime_funds', JSON.stringify(funds.value))
         fundOrder.value = [...fundOrder.value.filter(c => c !== String(code)), String(code)]
-        localStorage.setItem('realtime_fund_order', JSON.stringify(fundOrder.value))
+        storage.setItem('realtime_fund_order', JSON.stringify(fundOrder.value))
       } catch(e) {
           console.error(e)
       } finally {
@@ -1386,9 +1313,9 @@ export default {
         const data = await fetchFundData(fund.CODE)
         const updated = [...funds.value, data]
         funds.value = updated
-        localStorage.setItem('realtime_funds', JSON.stringify(updated))
+        storage.setItem('realtime_funds', JSON.stringify(updated))
         fundOrder.value = [...fundOrder.value.filter(c => c !== fund.CODE), fund.CODE]
-        localStorage.setItem('realtime_fund_order', JSON.stringify(fundOrder.value))
+        storage.setItem('realtime_fund_order', JSON.stringify(fundOrder.value))
         closeAddFundModal()
       } catch (e) {
         console.error(`添加基金 ${fund.CODE} 失败`, e)
@@ -1422,10 +1349,10 @@ export default {
         if (newFunds.length > 0) {
           const updated = [...funds.value, ...newFunds]
           funds.value = updated
-          localStorage.setItem('realtime_funds', JSON.stringify(updated))
+          storage.setItem('realtime_funds', JSON.stringify(updated))
           const newCodes = newFunds.map(f => f.code)
           fundOrder.value = [...fundOrder.value, ...newCodes]
-          localStorage.setItem('realtime_fund_order', JSON.stringify(fundOrder.value))
+          storage.setItem('realtime_fund_order', JSON.stringify(fundOrder.value))
         }
         
         selectedFunds.value = []
@@ -1446,9 +1373,9 @@ export default {
       refreshing.value = true
       
       try {
-        ensureProfitNavDates(funds.value)
         const updated = []
         for (const fund of funds.value) {
+          if (disposed) return
           try {
             const data = await fetchFundData(fund.code)
             updated.push(data)
@@ -1458,12 +1385,13 @@ export default {
           }
         }
         
-        funds.value = updated
-        localStorage.setItem('realtime_funds', JSON.stringify(updated))
-        settleOfficialNavProfits(updated)
+        if (disposed) return
+        const latest = new Map(updated.map(f => [f.code, f]))
+        funds.value = funds.value.map(f => latest.get(f.code) || f)
+        storage.setItem('realtime_funds', JSON.stringify(funds.value))
 
         // 检查挂起交易是否可以结算
-        settlePendingTxnsIfReady()
+        await settlePendingTxnsIfReady()
       } catch (e) {
         console.error('刷新失败', e)
       } finally {
@@ -1475,14 +1403,14 @@ export default {
     // 删除基金
     const removeFund = (code) => {
       funds.value = funds.value.filter(f => f.code !== code)
-      localStorage.setItem('realtime_funds', JSON.stringify(funds.value))
+      storage.setItem('realtime_funds', JSON.stringify(funds.value))
       fundOrder.value = fundOrder.value.filter(c => c !== code)
-      localStorage.setItem('realtime_fund_order', JSON.stringify(fundOrder.value))
+      storage.setItem('realtime_fund_order', JSON.stringify(fundOrder.value))
       if (fundGroupMap.value[code]) {
         const newMap = { ...fundGroupMap.value }
         delete newMap[code]
         fundGroupMap.value = newMap
-        localStorage.setItem('realtime_fund_group_map', JSON.stringify(newMap))
+        storage.setItem('realtime_fund_group_map', JSON.stringify(newMap))
       }
       if (activeTab.value !== 'all' && displayFunds.value.length === 0) {
         activeTab.value = 'all'
@@ -1506,7 +1434,7 @@ export default {
         const [moved] = displayCodes.splice(dragIndex.value, 1)
         displayCodes.splice(dragOverIndex.value, 0, moved)
         fundOrder.value = displayCodes
-        localStorage.setItem('realtime_fund_order', JSON.stringify(displayCodes))
+        storage.setItem('realtime_fund_order', JSON.stringify(displayCodes))
       }
       dragIndex.value = null
       dragOverIndex.value = null
@@ -1551,7 +1479,7 @@ export default {
           name
         })
       }
-      localStorage.setItem('realtime_portfolio_groups', JSON.stringify(portfolioGroups.value))
+      storage.setItem('realtime_portfolio_groups', JSON.stringify(portfolioGroups.value))
       closeGroupModal()
     }
 
@@ -1564,9 +1492,9 @@ export default {
         if (newMap[code] === groupId) delete newMap[code]
       })
       fundGroupMap.value = newMap
-      localStorage.setItem('realtime_fund_group_map', JSON.stringify(newMap))
+      storage.setItem('realtime_fund_group_map', JSON.stringify(newMap))
       portfolioGroups.value = portfolioGroups.value.filter(g => g.id !== groupId)
-      localStorage.setItem('realtime_portfolio_groups', JSON.stringify(portfolioGroups.value))
+      storage.setItem('realtime_portfolio_groups', JSON.stringify(portfolioGroups.value))
       if (activeTab.value === 'group_' + groupId) activeTab.value = 'all'
     }
 
@@ -1578,7 +1506,7 @@ export default {
         newMap[fundCode] = groupId
       }
       fundGroupMap.value = newMap
-      localStorage.setItem('realtime_fund_group_map', JSON.stringify(newMap))
+      storage.setItem('realtime_fund_group_map', JSON.stringify(newMap))
     }
 
     // 分组右键菜单
@@ -1622,12 +1550,7 @@ export default {
 
     const openEditModal = (fund) => {
       const h = holdings.value[fund.code]
-      const currentNav = getCurrentPrice(fund) || parseFloat(fund.dwjz) || 1
-      // 已有持仓无 profit 字段时，取当前市场盈亏作为默认值，避免覆盖为 0
-      let defaultProfit = 0
-      if (h) {
-        defaultProfit = getHoldingProfitTotal(fund)
-      }
+      const defaultProfit = h ? getHoldingAmount(fund) - getHoldingCostAmount(fund) : 0
       editForm.value = {
         fund,
         // 持有金额按最新公布净值计算，净值更新后会随份额同步调整。
@@ -1642,47 +1565,35 @@ export default {
       editForm.value = { fund: null, amount: '', profit: 0 }
     }
 
-    const saveEdit = () => {
+    const saveEdit = async () => {
       const fund = editForm.value.fund
       if (!fund) return
 
       const amount = parseFloat(editForm.value.amount)
       const profit = parseFloat(editForm.value.profit) || 0
-      // Auto-determine nav: use latest published nav (dwjz)
-      const nav = parseFloat(fund.dwjz) || getCurrentPrice(fund) || 1
-
-      if (!amount || !nav || nav <= 0) {
-        closeEditModal()
+      const nav = getLatestPublishedPrice(fund)
+      const current = holdings.value[fund.code]
+      const result = calculatePosition(amount, profit, nav, current && { units: current.share, cost: current.cost })
+      if (!result) {
+        alert('请核对公布净值、持有金额和持有收益')
         return
       }
-
-      const share = amount / nav
-      const newHoldings = { ...holdings.value }
-      newHoldings[fund.code] = {
-        share,
-        cost: nav,
-        buy_date: fund.jzrq || todayDate.value,
-        profit: parseFloat(profit.toFixed(2)),
-        profit_nav_date: getDateText(fund.jzrq) || todayDate.value
-      }
-
-      holdings.value = newHoldings
-      localStorage.setItem('realtime_holdings', JSON.stringify(newHoldings))
-      closeEditModal()
+      const { units: share, cost } = result
+      if (current && share === current.share && cost === current.cost) return closeEditModal()
+      if (await commit({ ...holdings.value, [fund.code]: { share, cost } })) closeEditModal()
     }
 
     const closeHoldingModal = () => {
       holdingModal.value = { open: false, fund: null }
     }
 
-    const clearHolding = () => {
+    const clearHolding = async () => {
       const fund = holdingModal.value.fund
       if (!fund) return
       
       const newHoldings = { ...holdings.value }
       delete newHoldings[fund.code]
-      holdings.value = newHoldings
-      localStorage.setItem('realtime_holdings', JSON.stringify(newHoldings))
+      if (!await commit(newHoldings)) return false
       closeHoldingModal()
     }
 
@@ -1730,7 +1641,7 @@ export default {
     }
 
     // 结算一笔交易（直接更新持仓）
-    const settleTrade = (fund, type, inputValue, nav, tradeDate, options = {}) => {
+    const settleTrade = async (fund, type, inputValue, nav, tradeDate, options = {}) => {
       const newHoldings = { ...holdings.value }
       const h = newHoldings[fund.code] || { share: 0, cost: 0, buy_date: '' }
 
@@ -1743,28 +1654,22 @@ export default {
         newHoldings[fund.code] = {
           share: newTotalShares,
           cost: newAvgCost,
-          buy_date: h.buy_date || tradeDate || tradeForm.value.tradeDate,
-          profit: h.profit ?? 0,
-          profit_nav_date: h.profit_nav_date || getDateText(fund.jzrq) || tradeDate || tradeForm.value.tradeDate
         }
       } else {
         // 卖出：inputValue 是份额
         const newTotalShares = h.share - inputValue
-        if (newTotalShares <= 0.01) {
+        if (newTotalShares < 0) return false
+        if (newTotalShares === 0) {
           delete newHoldings[fund.code]
         } else {
           newHoldings[fund.code] = {
             share: newTotalShares,
             cost: h.cost,
-            buy_date: h.buy_date,
-            profit: h.profit ?? 0,
-            profit_nav_date: h.profit_nav_date || getDateText(fund.jzrq) || tradeDate || tradeForm.value.tradeDate
           }
         }
       }
 
-      holdings.value = newHoldings
-      localStorage.setItem('realtime_holdings', JSON.stringify(newHoldings))
+      if (!await commit(newHoldings)) return false
 
       if (options.record !== false) {
         const record = buildTradeRecord(fund, type, inputValue, nav, tradeDate, 'settled', options.txnId || '')
@@ -1773,6 +1678,7 @@ export default {
         }
         upsertTradeRecord(record)
       }
+      return true
     }
 
     // 生成唯一 ID
@@ -1781,7 +1687,7 @@ export default {
     }
 
     // 保存加减仓交易
-    const saveTrade = () => {
+    const saveTrade = async () => {
       const fund = holdingModal.value.fund
       if (!fund || !canSubmitTrade()) return
 
@@ -1806,25 +1712,24 @@ export default {
         }
         upsertTradeRecord(buildTradeRecord(fund, type, inputValue, nav, tradeDate, 'pending', txnId))
         pendingTxns.value.push(txn)
-        localStorage.setItem('realtime_pending_txns', JSON.stringify(pendingTxns.value))
+        storage.setItem('realtime_pending_txns', JSON.stringify(pendingTxns.value))
         closeHoldingModal()
         return
       }
 
       // 不挂起，直接结算
-      settleTrade(fund, type, inputValue, nav, tradeDate)
-      closeHoldingModal()
+      if (await settleTrade(fund, type, inputValue, nav, tradeDate)) closeHoldingModal()
     }
 
     // 取消挂起交易
     const cancelPendingTxn = (txnId) => {
       pendingTxns.value = pendingTxns.value.filter(t => t.id !== txnId)
-      localStorage.setItem('realtime_pending_txns', JSON.stringify(pendingTxns.value))
+      storage.setItem('realtime_pending_txns', JSON.stringify(pendingTxns.value))
       removeTradeRecordByTxnId(txnId)
     }
 
     // 检查并结算已就绪的挂起交易
-    const settlePendingTxnsIfReady = () => {
+    const settlePendingTxnsIfReady = async () => {
       if (!pendingTxns.value.length) return
 
       const remaining = []
@@ -1842,8 +1747,7 @@ export default {
         // 检查该交易日净值是否已公布
         if (hasExactNavForDate(fund, txn.tradeDate)) {
           const nav = getFundNavByDate(fund, txn.tradeDate)
-          if (nav > 0) {
-            settleTrade(fund, txn.type, txn.inputValue, nav, txn.tradeDate, { txnId: txn.id })
+          if (nav > 0 && await settleTrade(fund, txn.type, txn.inputValue, nav, txn.tradeDate, { txnId: txn.id })) {
             changed = true
             continue  // 已结算，不加入 remaining
           }
@@ -1854,12 +1758,12 @@ export default {
 
       if (changed) {
         pendingTxns.value = remaining
-        localStorage.setItem('realtime_pending_txns', JSON.stringify(remaining))
+        storage.setItem('realtime_pending_txns', JSON.stringify(remaining))
       }
     }
 
     const saveRefreshMs = () => {
-      localStorage.setItem('realtime_refresh_ms', refreshMs.value.toString())
+      storage.setItem('realtime_refresh_ms', refreshMs.value.toString())
       // 重启定时器
       startRefreshTimer()
     }
@@ -1895,43 +1799,64 @@ export default {
       URL.revokeObjectURL(url)
     }
 
+    const importLegacy = async () => {
+      try {
+        const read = key => JSON.parse(localStorage.getItem('realtime_' + key) || '[]')
+        const old = read('funds')
+        const restored = restoreHoldings({ funds: old, holdings: read('holdings') })
+        const additions = Object.keys(restored).filter(code => !holdings.value[code])
+        const records = read('trade_records').filter(r => r.status !== 'pending' && !tradeRecords.value.some(t => t.id === r.id))
+        if (!confirm('向当前账本补入 ' + additions.length + ' 只持仓和 ' + records.length + ' 条浏览器交易记录？已有持仓保持不变，旧挂单不会自动执行。')) return
+        const list = [...funds.value]
+        for (const f of old) if (!list.some(item => item.code === f.code)) list.push(f)
+        for (const code of additions) if (!list.some(item => item.code === code)) list.push({ code, name: code })
+        if (additions.length && !await commit({ ...restored, ...holdings.value }, list)) return
+        funds.value = list
+        tradeRecords.value.push(...records)
+        saveTradeRecords()
+        storage.setItem('realtime_funds', JSON.stringify(list))
+        refreshAll()
+      } catch (e) { alert('导入失败，' + e.message) }
+    }
+
     const importData = async (event) => {
       const file = event?.target?.files?.[0]
       if (!file) return
       try {
         const text = await file.text()
         const parsed = JSON.parse(text)
+        if (!Array.isArray(parsed.funds) || !parsed.holdings) throw new Error('备份缺少基金或持仓')
+        const next = restoreHoldings(parsed)
+        if (Object.keys(next).some(code => !parsed.funds.some(f => f.code === code))) throw new Error('备份缺少持仓对应的基金')
+        if (!confirm('用备份替换当前账本的全部基金持仓和浏览器交易数据？')) return
+        if (!await commit(next, parsed.funds)) return
         if (Array.isArray(parsed.funds)) {
           funds.value = parsed.funds
-          localStorage.setItem('realtime_funds', JSON.stringify(parsed.funds))
-        }
-        if (parsed.holdings && typeof parsed.holdings === 'object') {
-          holdings.value = parsed.holdings
-          localStorage.setItem('realtime_holdings', JSON.stringify(parsed.holdings))
+          storage.setItem('realtime_funds', JSON.stringify(parsed.funds))
         }
         if (Array.isArray(parsed.pendingTxns)) {
           pendingTxns.value = parsed.pendingTxns
-          localStorage.setItem('realtime_pending_txns', JSON.stringify(parsed.pendingTxns))
+          storage.setItem('realtime_pending_txns', JSON.stringify(parsed.pendingTxns))
         }
         if (Array.isArray(parsed.tradeRecords)) {
           tradeRecords.value = parsed.tradeRecords
-          localStorage.setItem('realtime_trade_records', JSON.stringify(parsed.tradeRecords))
+          storage.setItem('realtime_trade_records', JSON.stringify(parsed.tradeRecords))
         }
         if (Array.isArray(parsed.fundOrder)) {
           fundOrder.value = parsed.fundOrder
-          localStorage.setItem('realtime_fund_order', JSON.stringify(parsed.fundOrder))
+          storage.setItem('realtime_fund_order', JSON.stringify(parsed.fundOrder))
         }
         if (Array.isArray(parsed.portfolioGroups)) {
           portfolioGroups.value = parsed.portfolioGroups
-          localStorage.setItem('realtime_portfolio_groups', JSON.stringify(parsed.portfolioGroups))
+          storage.setItem('realtime_portfolio_groups', JSON.stringify(parsed.portfolioGroups))
         }
         if (parsed.fundGroupMap && typeof parsed.fundGroupMap === 'object') {
           fundGroupMap.value = parsed.fundGroupMap
-          localStorage.setItem('realtime_fund_group_map', JSON.stringify(parsed.fundGroupMap))
+          storage.setItem('realtime_fund_group_map', JSON.stringify(parsed.fundGroupMap))
         }
         refreshAll()
       } catch (error) {
-        console.error('导入失败', error)
+        alert('导入失败，' + error.message)
       } finally {
         event.target.value = ''
       }
@@ -1954,79 +1879,77 @@ export default {
     // ==================== 生命周期 ====================
     onMounted(() => {
       // 加载本地数据
+      const positions = props.book.positions.filter(p => p.kind === 'fund')
+      holdings.value = Object.fromEntries(positions.map(p => [p.code, { share: p.units, cost: p.cost }]))
+      funds.value = positions.map(({ code, name }) => ({ code, name }))
       try {
-        const savedFunds = JSON.parse(localStorage.getItem('realtime_funds') || '[]')
-        if (Array.isArray(savedFunds) && savedFunds.length) {
-          funds.value = savedFunds
-          refreshAll()
-        }
-        
-        const savedHoldings = JSON.parse(localStorage.getItem('realtime_holdings') || '{}')
-        if (savedHoldings && typeof savedHoldings === 'object') {
-          holdings.value = savedHoldings
-        }
-        
-        const savedMs = parseInt(localStorage.getItem('realtime_refresh_ms') || '180000', 10)
+        const cached = JSON.parse(storage.getItem('realtime_funds') || '[]')
+        const byCode = new Map(cached.map(f => [f.code, f]))
+        for (const f of funds.value) if (!byCode.has(f.code)) byCode.set(f.code, f)
+        funds.value = [...byCode.values()]
+
+        const savedMs = parseInt(storage.getItem('realtime_refresh_ms') || '180000', 10)
         if (Number.isFinite(savedMs) && savedMs >= 5000) {
           refreshMs.value = savedMs
         }
         
-        const savedCollapsed = JSON.parse(localStorage.getItem('realtime_collapsed') || '[]')
+        const savedCollapsed = JSON.parse(storage.getItem('realtime_collapsed') || '[]')
         if (Array.isArray(savedCollapsed)) {
           collapsedCodes.value = new Set(savedCollapsed)
         }
 
-        const savedPending = JSON.parse(localStorage.getItem('realtime_pending_txns') || '[]')
+        const savedPending = JSON.parse(storage.getItem('realtime_pending_txns') || '[]')
         if (Array.isArray(savedPending)) {
           pendingTxns.value = savedPending
         }
         
-        const savedTradeRecords = JSON.parse(localStorage.getItem('realtime_trade_records') || '[]')
+        const savedTradeRecords = JSON.parse(storage.getItem('realtime_trade_records') || '[]')
         if (Array.isArray(savedTradeRecords)) {
           tradeRecords.value = savedTradeRecords
         }
-        ensureProfitNavDates(funds.value)
       } catch (e) {
         console.error('加载本地数据失败', e)
       }
 
       // 加载手动排序
       try {
-        const savedOrder = JSON.parse(localStorage.getItem('realtime_fund_order') || 'null')
+        const savedOrder = JSON.parse(storage.getItem('realtime_fund_order') || 'null')
         if (Array.isArray(savedOrder) && savedOrder.length) {
           fundOrder.value = savedOrder
-        } else if (Array.isArray(savedFunds) && savedFunds.length) {
-          fundOrder.value = savedFunds.map(f => f.code)
+        } else if (funds.value.length) {
+          fundOrder.value = funds.value.map(f => f.code)
         }
       } catch (e) { /* ignore */ }
 
       // 加载分组
       try {
-        const savedGroups = JSON.parse(localStorage.getItem('realtime_portfolio_groups') || '[]')
+        const savedGroups = JSON.parse(storage.getItem('realtime_portfolio_groups') || '[]')
         if (Array.isArray(savedGroups)) portfolioGroups.value = savedGroups
       } catch (e) { /* ignore */ }
 
       // 加载分组映射
       try {
-        const savedGroupMap = JSON.parse(localStorage.getItem('realtime_fund_group_map') || '{}')
+        const savedGroupMap = JSON.parse(storage.getItem('realtime_fund_group_map') || '{}')
         if (savedGroupMap && typeof savedGroupMap === 'object') fundGroupMap.value = savedGroupMap
       } catch (e) { /* ignore */ }
 
+      refreshAll()
       startRefreshTimer()
       updateNowTime()
       timeTimer.value = setInterval(updateNowTime, 60000)
       document.addEventListener('mousedown', handleClickOutside)
       document.addEventListener('click', closeContextMenu)
-      const savedSortBy = localStorage.getItem('realtime_sort_by')
+      const savedSortBy = storage.getItem('realtime_sort_by')
       if (savedSortBy) sortBy.value = savedSortBy
-      const savedUser = localStorage.getItem('gofundbot_user')
+      const savedUser = storage.getItem('gofundbot_user')
       if (savedUser) username.value = savedUser
 
-      const savedThreshold = parseInt(localStorage.getItem('realtime_rebalance_threshold') || '8', 10)
+      const savedThreshold = parseInt(storage.getItem('realtime_rebalance_threshold') || '8', 10)
       if (savedThreshold >= 1) rebalanceThreshold.value = savedThreshold
     })
 
     onUnmounted(() => {
+      disposed = true
       if (refreshTimer.value) clearInterval(refreshTimer.value)
       if (timeTimer.value) clearInterval(timeTimer.value)
       document.removeEventListener('mousedown', handleClickOutside)
@@ -2034,7 +1957,7 @@ export default {
     })
 
     watch(sortBy, (value) => {
-      localStorage.setItem('realtime_sort_by', value)
+      storage.setItem('realtime_sort_by', value)
     })
 
     watch([hasRebalanceFunds, hasDividendFunds], ([hasReb, hasDiv]) => {
@@ -2043,7 +1966,7 @@ export default {
     })
 
     watch(rebalanceThreshold, (val) => {
-      localStorage.setItem('realtime_rebalance_threshold', String(val))
+      storage.setItem('realtime_rebalance_threshold', String(val))
     })
 
     return {
@@ -2073,7 +1996,7 @@ export default {
       tradeForm,
       isTradingTime,
       sortedFunds,
-      hasHoldings,
+      hasHoldings, missingPrice, hasLegacy, importLegacy,
       totalAsset,
       totalCost,
       totalPreviousAsset,
@@ -2084,6 +2007,7 @@ export default {
       profitTodayClass,
       profitTotalClass,
       getChangeClass,
+      formatPrice,
       formatGsz,
       formatChange,
       getHoldingAmount,
@@ -2235,12 +2159,13 @@ export default {
   padding: 16px 18px; border-radius: var(--radius-lg); margin-bottom: 14px;
 }
 .overview-head {
+  flex-wrap: wrap; gap: 6px;
   display: flex; justify-content: space-between; margin-bottom: 14px; border-bottom: 1px solid var(--border-subtle); padding-bottom: 10px;
 }
 .title-with-icon { font-weight: 700; font-size: 15px; color: var(--text-primary); }
 .meta-info { font-size: 12px; color: var(--text-tertiary); }
 .overview-grid {
-  display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; text-align: left;
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr)); gap: 10px; text-align: left;
 }
 .overview-cell { padding: 12px 14px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-subtle); }
 .overview-cell.purple { background: var(--bg-active); border-color: var(--accent-border); }
@@ -2254,7 +2179,7 @@ export default {
 .ctab { padding: 6px 12px; background: var(--bg-surface); border: 1px solid var(--border-default); border-radius: var(--radius-md); font-size: 13px; color: var(--text-secondary); cursor: pointer; }
 .ctab.active { background: var(--bg-active); border-color: var(--accent-border); color: var(--accent); font-weight: 600; }
 
-.fund-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
+.fund-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 14px; }
 .portfolio-empty {
   min-height: 240px;
   display: flex;
@@ -2349,7 +2274,7 @@ export default {
 .b-edit:hover { background: var(--bg-hover); color: var(--text-primary); }
 
 .c-h-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; }
-.grid-box { display: flex; justify-content: space-between; font-size: 12px; }
+.grid-box { display: flex; flex-wrap: wrap; gap: 3px; justify-content: space-between; font-size: 12px; }
 .g-label { color: var(--text-tertiary); } .g-val { font-weight: 600; color: var(--text-primary); font-variant-numeric: tabular-nums; }
 .g-val.up { color: var(--up); } .g-val.down { color: var(--down); } .g-val.flat { color: var(--accent); }
 
@@ -2989,5 +2914,13 @@ export default {
 }
 .group-name-input {
   margin-bottom: 12px;
+}
+@media (max-width: 640px) {
+  .overview-box, .top-row { padding: 10px; }
+  .overview-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .overview-cell { padding: 8px; }
+  .cell-val { font-size: 15px; overflow-wrap: anywhere; }
+  .grid-box { flex-direction: column; }
+  .sort-box { margin-left: 0; }
 }
 </style>

@@ -44,7 +44,7 @@
       </div>
     </section>
     <div class="split">
-      <PriceChart :key="code" :code="code" :refresh="refresh" />
+      <PriceChart :previous="q.prevClose" :key="code" :code="code" :refresh="refresh" />
       <section class="ui-card valuations">
         <div class="row">
           <h3>估值指标</h3>

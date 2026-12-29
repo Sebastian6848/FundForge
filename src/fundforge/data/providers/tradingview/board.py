@@ -127,13 +127,12 @@ def members(market):
             "currency",
             "type",
             "description",
+            "industry.tr",
         ],
         "options": {"lang": "zh"},
         "sort": {"sortBy": "market_cap_basic", "sortOrder": "desc"},
         "range": [0, 7000],
     }
-    if market == "cn":
-        query["columns"].append("industry.tr")
     if market == "sp500":
         query["symbols"] = {"groups": [{"type": "index", "values": ["SP:SPX"]}]}
     elif market == "adr":

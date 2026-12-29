@@ -16,7 +16,7 @@
     <template v-if="rows.length">
       <div v-if="minute" class="row ranges">
         <span>{{ rows[0].date }} · {{ rows.at(-1).time }}（交易所当地时间）</span>
-        <span>最新价 <b>{{ price(rows.at(-1).price) }}</b></span>
+        <span>{{ previous > 0 ? '较昨收' : '较首笔' }} <b :class="tone(change)">{{ pct(change) }}</b></span>
       </div>
       <div v-else class="row ranges">
         <div class="tools">
@@ -30,7 +30,7 @@
           </button>
         </div>
         <span
-          >区间涨跌 <b :class="tone(change)">{{ change > 0 ? '+' : '' }}{{ pct(change) }}</b></span
+          >较期初收盘 <b :class="tone(change)">{{ change > 0 ? '+' : '' }}{{ pct(change) }}</b></span
         >
       </div>
       <div
@@ -38,7 +38,7 @@
         ref="plot"
         class="price-plot"
         role="img"
-        aria-label="价格与成交量，可切换明细查看各期数据"
+        aria-label="涨跌幅与成交量，可切换明细查看各期数据"
       ></div>
       <div v-if="activeView === 'table'" class="scroll price-plot">
         <table v-if="minute" class="ui-data-table">
@@ -96,8 +96,9 @@ import DataStatus from './DataStatus.vue'
 import { choices, compact, fmt, mainland, pct, price, source, tone, useStockData } from './api'
 
 use([CandlestickChart])
-const props = defineProps({ code: String, refresh: Number })
+const props = defineProps({ code: String, refresh: Number, previous: Number })
 const domestic = /^(?:(?:sh|sz|bj|hk)?\d{4,6})(?:\.(?:sh|ss|sz|bj|hk))?$/i.test(props.code)
+const volumeTicks = new Intl.NumberFormat('zh-CN', { notation: 'compact', maximumFractionDigits: 1 })
 const plot = ref()
 const period = ref('daily')
 const adjust = ref('qfq')
@@ -140,9 +141,11 @@ const visible = computed(() => {
   const start = end.toISOString().slice(0, 10)
   return rows.value.filter((r) => day(r.date) >= start)
 })
-const change = computed(() =>
-  visible.value.length > 1 ? (visible.value.at(-1).close / visible.value[0].close - 1) * 100 : null
-)
+const baseline = computed(() => minute.value
+  ? (props.previous > 0 ? props.previous : visible.value[0]?.price)
+  : visible.value[0]?.close)
+const relative = value => baseline.value > 0 && value != null ? (value / baseline.value - 1) * 100 : null
+const change = computed(() => relative(visible.value.at(-1)?.[minute.value ? 'price' : 'close']))
 useEChart(
   plot,
   (dark) => {
@@ -156,9 +159,11 @@ useEChart(
       if (!i || row.price === data[i - 1].price) return p.textSecondary
       return row.price > data[i - 1].price ? p.up : p.down
     }
+    // Anchor both panels to the bottom so resizing preserves the gap between tick labels.
+    const volumeGrid = { height: 60, bottom: 28 }
     const grids = [
-      { top: 12, height: '65%' },
-      { top: '74%', bottom: 28 }
+      { top: 12, bottom: volumeGrid.height + volumeGrid.bottom + 36 },
+      volumeGrid
     ]
     return {
       animation: false,
@@ -169,7 +174,7 @@ useEChart(
         data: dates,
         gridIndex: i,
         axisTick: { show: false },
-        axisLine: { lineStyle: { color: p.axisLine } },
+        axisLine: { onZero: false, lineStyle: { color: p.axisLine } },
         axisLabel: { show: !!i, color: p.textSecondary, hideOverlap: true, formatter: (d) => intraday ? d : d.slice(2) }
       })),
       yAxis: grids.map((_, i) => ({
@@ -177,7 +182,12 @@ useEChart(
         scale: !i,
         gridIndex: i,
         splitNumber: i ? 2 : 5,
-        axisLabel: { color: p.textSecondary, formatter: (n) => (i ? compact(n) : price(n)) },
+        minInterval: i ? 1 : 0,
+        axisLabel: {
+          color: p.textSecondary,
+          hideOverlap: true,
+          formatter: i ? volumeTicks.format : pct
+        },
         splitLine: { lineStyle: { color: p.splitLine, type: 'dashed' } }
       })),
       tooltip: baseTooltip(dark, {
@@ -185,11 +195,13 @@ useEChart(
           const r = data[items[0].dataIndex]
           if (intraday) return [
             r.date + ' ' + r.time,
+            '涨跌幅  ' + pct(relative(r.price)),
             '价格  ' + price(r.price),
             '分钟成交量  ' + compact(r.volume) + unit.value
           ].join('<br>')
           return [
             day(r.date),
+            '区间涨跌  ' + pct(relative(r.close)),
             '开盘  ' + price(r.open),
             '收盘  ' + price(r.close),
             '最高  ' + price(r.high),
@@ -203,13 +215,13 @@ useEChart(
           ? {
               type: 'line',
               showSymbol: data.length === 1,
-              data: data.map((r) => intraday ? r.price : r.close),
+              data: data.map((r) => relative(intraday ? r.price : r.close)),
               lineStyle: { color: p.primary },
               areaStyle: { color: p.primaryArea }
             }
           : {
               type: 'candlestick',
-              data: data.map((r) => [r.open, r.close, r.low, r.high]),
+              data: data.map((r) => [r.open, r.close, r.low, r.high].map(relative)),
               itemStyle: { color: p.up, color0: p.down, borderColor: p.up, borderColor0: p.down }
             },
         {
@@ -224,6 +236,6 @@ useEChart(
       ]
     }
   },
-  [visible, activeView]
+  [visible, activeView, baseline]
 )
 </script>

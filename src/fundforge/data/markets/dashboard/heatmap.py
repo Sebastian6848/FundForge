@@ -44,8 +44,7 @@ def _aggregate(market):
             (r for r in rows if r.get("name")), key=lambda r: (-abs(r["pct"]), -r["cap"])
         )[:5]
         sector["leaders"] = sorted(rows, key=lambda row: -row["cap"])[:5]
-        if market == "cn":
-            sector["industries"] = _industries(rows)
+        sector["industries"] = _industries(rows)
         sectors.append(sector)
     if sectors:
         return {
