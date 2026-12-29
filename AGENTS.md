@@ -278,6 +278,9 @@ FundForge/
 │   ├── architecture/
 │   │   └── fundforge.md
 │   └── images/
+│       ├── workspace/
+│       │   ├── overview.png
+│       │   └── research.png
 │       ├── asset-search.png
 │       ├── fund-filings.png
 │       ├── fund-history.png
