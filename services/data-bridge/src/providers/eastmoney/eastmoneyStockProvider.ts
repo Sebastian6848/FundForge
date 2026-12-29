@@ -1,5 +1,5 @@
 import { URLSearchParams } from 'node:url';
-import type { StockReferenceDto } from '../../models/stock.js';
+import type { StockReferenceDto } from '../../types/stock.js';
 import { AppError } from '../../core/errors.js';
 import type { StockProvider } from '../types.js';
 import { fetchJson } from './eastmoneyRequest.js';

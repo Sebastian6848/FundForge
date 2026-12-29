@@ -16,7 +16,7 @@ import type {
   FundSubscriptionRedemptionDto,
   FundTotalReturnTrendDto,
 } from '../types/fund.js';
-import type { StockReferenceDto } from '../models/stock.js';
+import type { StockReferenceDto } from '../types/stock.js';
 
 export interface FundNavHistoryOptions {
   startDate?: string;

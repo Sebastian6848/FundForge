@@ -54,6 +54,7 @@
 | --- | --- | --- |
 | `stock-sdk` | `stock-sdk` | 基金估值、净值历史、排名历史、分红、市场行情、K线、指数 |
 | `eastmoney` | `eastmoney` | 基金估值、净值历史、基金搜索、基本信息、持仓、基金经理、资产配置、业绩、认购赎回、板块、成分股、指数、快讯 |
+| `tencent` | `tencent` | 沪深北和港股名称、交易所等参考信息 |
 | `baidu` | `baidu` | 快讯（百度股市通） |
 | `cls` | `cls` | 快讯（财联社） |
 
@@ -75,6 +76,7 @@ npm run dev
 构建：
 
 ```bash
+npm test
 npm run typecheck
 npm run build
 ```
@@ -94,7 +96,7 @@ npm start
 
 ### 基金
 - `GET /api/funds/search?q=<keyword>`
-- `GET /api/funds/estimates?codes=161725,110022`（单次最多 50 个）
+- `GET /api/funds/estimates?codes=161725,110022`（按代码去重）
 - `GET /api/funds/:code/estimate`
 - `GET /api/funds/:code/basic`
 - `GET /api/funds/:code/detail`（聚合：basic + estimate + nav + rank + dividends + holdings + managers + assetAllocation + performance + subscriptionRedemption）
@@ -156,7 +158,9 @@ curl "http://localhost:3100/api/news/flash"
 | --- | --- | --- |
 | `PORT` | `3100` | 服务端口 |
 | `NODE_ENV` | `development` | 环境 |
-| `CORS_ORIGIN` | `http://localhost:5173,http://localhost:8080` | CORS 域名 |
+| `BRIDGE_HOST` | `127.0.0.1` | 本地监听地址，容器内设为 `0.0.0.0` |
+| `CORS_ORIGIN` | 未配置时关闭跨域 | 允许的来源以逗号分隔，示例配置为 `http://localhost:5176` |
+| `CACHE_MAX_ENTRIES` | `2000` | 内存缓存条目上限，非法值使用默认值 |
 | `STOCK_SDK_TIMEOUT_MS` | `10000` | stock-sdk 超时 |
 | `DATA_SERVICE_FORCE_STOCK_SDK_FAILURE` | （未设置） | 设为 `1` 模拟 stock-sdk 失败（验证 eastmoney fallback） |
 

@@ -1,10 +1,11 @@
+import { toServiceResult } from '../core/response.js';
 import { cacheThrough, ttl } from '../core/cache.js';
 import { AppError, assertCode } from '../core/errors.js';
 import { ProviderChain } from '../core/providerChain.js';
-import type { StockReferenceDto } from '../models/stock.js';
+import type { StockReferenceDto } from '../types/stock.js';
 import { EastMoneyStockProvider } from '../providers/eastmoney/index.js';
 import { TencentStockProvider } from '../providers/tencent/index.js';
-import type { ProviderChainResult, StockProvider } from '../providers/types.js';
+import type { StockProvider } from '../providers/types.js';
 import type { ServiceResult } from '../types/common.js';
 
 const tencentStockProvider = new TencentStockProvider();
@@ -101,19 +102,4 @@ function parseStockCodes(value: string | undefined): string[] {
     }
   }
   return codes;
-}
-
-function toServiceResult<T>(lookup: {
-  value: ProviderChainResult<T>;
-  cached: boolean;
-  updatedAt: Date;
-}): ServiceResult<T> {
-  return {
-    data: lookup.value.data,
-    provider: lookup.value.provider,
-    fallback: lookup.value.fallback,
-    cached: lookup.cached,
-    stale: lookup.value.stale,
-    updatedAt: lookup.updatedAt,
-  };
 }

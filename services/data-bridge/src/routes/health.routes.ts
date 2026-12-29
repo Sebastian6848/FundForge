@@ -9,7 +9,7 @@ healthRouter.get(
   asyncHandler(async (_req, res) => {
     sendSuccess(res, {
       status: 'ok',
-      service: 'gofund-data-service',
+      service: 'fundforge-data-bridge',
     });
   })
 );

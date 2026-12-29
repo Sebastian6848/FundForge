@@ -49,7 +49,8 @@ function requestLogger(req: Request, res: Response, next: NextFunction): void {
 }
 
 function parseCorsOrigin(raw: string | undefined): boolean | string[] {
-  if (!raw || raw.trim() === '*') {
+  if (!raw?.trim()) return false;
+  if (raw.trim() === '*') {
     return true;
   }
   return raw

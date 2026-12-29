@@ -43,7 +43,6 @@ import {
   filterNavHistory,
   toStringValue,
   toNullableString,
-  toNumberValue,
   toNullableNumber,
 } from './fundParsing.js';
 
@@ -113,8 +112,7 @@ export class EastMoneyFundProvider implements FundProvider {
   }
 
   async navHistory(code: string, options: FundNavHistoryOptions = {}): Promise<FundNavHistoryDto> {
-    const url = `https://fund.eastmoney.com/pingzhongdata/${code}.js`;
-    const script = await fetchText(url);
+    const script = await this.fetchFundDetailScript(code);
     const name = parseJsString(script, 'fS_name');
     const parsedCode = parseJsString(script, 'fS_code') || code;
     if (/\bvar\s+ishb\s*=\s*['"]?true\b/.test(script) || name?.includes('货币')) {
@@ -126,16 +124,18 @@ export class EastMoneyFundProvider implements FundProvider {
       accTrend.map((item) => [Number(item[0]), toNullableNumber(item[1])])
     );
 
-    const items = navTrend.map((item): FundNavPointDto => {
+    const items = navTrend.flatMap((item): FundNavPointDto[] => {
       const timestamp = toNullableNumber(item.x);
-      return {
-        date: timestamp ? formatChinaDate(timestamp) : '',
+      const nav = toNullableNumber(item.y);
+      if (!timestamp || nav === null || nav <= 0) return [];
+      return [{
+        date: formatChinaDate(timestamp),
         timestamp,
-        nav: toNumberValue(item.y),
-        accNav: timestamp == null ? null : accByTimestamp.get(timestamp) ?? null,
+        nav,
+        accNav: accByTimestamp.get(timestamp) ?? null,
         dailyReturn: toNullableNumber(item.equityReturn),
         unitMoney: toStringValue(item.unitMoney),
-      };
+      }];
     });
 
     return filterNavHistory({
@@ -239,7 +239,7 @@ export class EastMoneyFundProvider implements FundProvider {
       }
     }
 
-    const items: FundHoldingItemDto[] = stockCodesRaw.map((rawCode, idx) => {
+    const items: FundHoldingItemDto[] = stockCodesRaw.map((rawCode) => {
       const originalCode = String(rawCode);
       const marketInfo = marketByOriginal[originalCode] || { market: null, cleanCode: normalizeStockCode(originalCode) };
       const detailInfo = detailMap[originalCode] || {};
@@ -253,7 +253,7 @@ export class EastMoneyFundProvider implements FundProvider {
       }
 
       const name = toNullableString(detailInfo.name || detailInfo.stockName || detailInfo.stockGPName) || cleanCode;
-      const ratio = toNullableNumber(detailInfo.zhanbijjzc || detailInfo.ratio || detailInfo.zjl);
+      const ratio = toNullableNumber(detailInfo.zhanbijjzc ?? detailInfo.ratio ?? detailInfo.zjl);
       const shares = toNullableNumber(detailInfo.share || detailInfo.chicang);
       const marketValue = toNullableNumber(detailInfo.marketValue || detailInfo.marketvalue || detailInfo.shizhi);
 
@@ -262,7 +262,7 @@ export class EastMoneyFundProvider implements FundProvider {
         stockName: name,
         market,
         symbol: market ? (market === '上海' ? `sh${cleanCode}` : `sz${cleanCode}`) : null,
-        ratio: ratio !== null ? Number((ratio / 100).toFixed(4)) : (idx === 0 ? 0 : null),
+        ratio: ratio !== null ? ratio / 100 : null,
         shares,
         marketValue,
       };
@@ -431,7 +431,16 @@ export class EastMoneyFundProvider implements FundProvider {
   // Helpers
   // -----------------------------------------------------------------------
 
-  private async fetchFundDetailScript(code: string): Promise<string> {
-    return fetchText(`https://fund.eastmoney.com/pingzhongdata/${code}.js`);
+  // Sections share the same source document only while its request is in flight.
+  private readonly scripts = new Map<string, Promise<string>>();
+
+  private fetchFundDetailScript(code: string): Promise<string> {
+    const pending = this.scripts.get(code);
+    if (pending) return pending;
+    const request = fetchText(`https://fund.eastmoney.com/pingzhongdata/${code}.js`).finally(() => {
+      this.scripts.delete(code);
+    });
+    this.scripts.set(code, request);
+    return request;
   }
 }
