@@ -16,5 +16,5 @@ COPY apps/__init__.py /app/apps/
 COPY --from=web /web/dist/ /app/apps/web/dist/
 RUN useradd --create-home --uid 5678 appuser && mkdir -p /app/storage && chown appuser /app/storage
 USER appuser
-EXPOSE 5000
+EXPOSE 5176
 CMD ["python", "-m", "apps.api.server"]

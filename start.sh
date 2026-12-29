@@ -17,6 +17,9 @@ else
   .venv/bin/python -m pip install -e .
 fi
 
+FLASK_PORT="$(.venv/bin/python scripts/dev/api_port.py)"
+export FLASK_PORT
+
 for dir in services/data-bridge apps/web; do
   if [[ ! -f "$dir/node_modules/.package-lock.json" || "$dir/package-lock.json" -nt "$dir/node_modules/.package-lock.json" ]]; then
     (cd "$dir" && npm ci)
@@ -28,8 +31,7 @@ for dir in . services/data-bridge; do
   fi
 done
 
-FLASK_PORT="$(.venv/bin/python scripts/dev/api_port.py)"
-export FLASK_PORT
+npm --prefix apps/web run build
 
 # Separate process groups let us stop child processes on exit.
 pids=()
@@ -44,13 +46,11 @@ trap stop_services EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-echo 'Starting FundForge. Press Ctrl+C to stop all services.'
-echo "Web http://localhost:5173  API http://127.0.0.1:$FLASK_PORT  Data bridge port ${PORT:-3100}"
+echo 'Press Ctrl+C to stop FundForge.'
+echo "FundForge http://localhost:$FLASK_PORT"
 setsid .venv/bin/python -u -m apps.api.server &
 pids+=("$!")
 (cd services/data-bridge && exec setsid npm run dev) &
-pids+=("$!")
-(cd apps/web && exec setsid npm run dev -- --strictPort) &
 pids+=("$!")
 
 wait -n || exit $?
