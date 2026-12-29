@@ -11,7 +11,7 @@ def _strategy_ma_timing(index, point, state, trades, signals, fee_rate, params, 
     buy_factor = _num(params, "below_ma_factor", 1.5)
     sell_percent = _num(params, "above_ma_sell_percent", 20) / 100
     frequency = params.get("frequency") or "weekly"
-    ma = ma_cache.get(ma_days, [None] * (index + 1))[index]
+    ma = ma_cache[ma_days][index]
 
     if ma is None:
         return

@@ -476,3 +476,24 @@ def test_all_strategy_metrics_match_pre_refactor_baseline():
             points, strategy, 10000, params={'frequency': 'monthly', 'amount': 500}
         )
         assert actual['metrics'] == metrics, strategy
+
+
+def test_ma_timing_uses_custom_window_and_rejects_invalid_windows():
+    points = nav_series([1.2, 1.1, 1.0, 1.3])
+    result = run_strategy_backtest(points, "ma_timing", 10000, params={"ma_days": 3, "frequency": "daily"})
+    assert [(t["date"], t["type"]) for t in result["trades"]] == [
+        ("2024-01-03", "buy"), ("2024-01-04", "sell")
+    ]
+    for window in [0, -1, "invalid", 2.5]:
+        assert "error" in run_strategy_backtest(points, "ma_timing", 10000, params={"ma_days": window})
+
+
+def test_plan_config_reports_applied_fee():
+    points = nav_series([1.0, 1.1])
+    for strategy, params in [("double_down", {"annual_plan_capital": 12000}), ("target_profit_plan", {})]:
+        result = run_strategy_backtest(points, strategy, 12000, fee_rate=0.0015, params=params)
+        assert result["strategy_config"]["fee_rate"] == 0
+        assert result["trades"][0]["fee"] == 0
+    normal = run_strategy_backtest(points, "double_down", 12000, fee_rate=0.0015)
+    assert normal["strategy_config"]["fee_rate"] == 0.15
+    assert normal["trades"][0]["fee"] == 1.5

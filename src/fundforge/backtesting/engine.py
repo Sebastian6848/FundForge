@@ -5,17 +5,17 @@ from typing import Any, Dict, Iterable, List, Optional
 from fundforge.backtesting.accounting import _new_state, _snapshot
 from fundforge.backtesting.indicators import _moving_averages
 from fundforge.backtesting.metrics import _build_summary
-from fundforge.backtesting.strategies.timing.trend_drawdown import _strategy_trend_drawdown
 from fundforge.backtesting.strategies.allocation.buy_hold import _strategy_buy_hold
-from fundforge.backtesting.strategies.investment.double_down import _strategy_double_down
 from fundforge.backtesting.strategies.allocation.dynamic_balance import _strategy_dynamic_balance
-from fundforge.backtesting.strategies.investment.fixed_amount import _strategy_fixed_amount
-from fundforge.backtesting.strategies.trading.grid import _strategy_grid
-from fundforge.backtesting.strategies.timing.ma_timing import _strategy_ma_timing
-from fundforge.backtesting.strategies.investment.rocket_plan import _strategy_rocket_plan
 from fundforge.backtesting.strategies.allocation.rotation import _strategy_two_eight_rotation
-from fundforge.backtesting.strategies.trading.target_profit import _run_target_profit_plan
+from fundforge.backtesting.strategies.investment.double_down import _strategy_double_down
+from fundforge.backtesting.strategies.investment.fixed_amount import _strategy_fixed_amount
+from fundforge.backtesting.strategies.investment.rocket_plan import _strategy_rocket_plan
+from fundforge.backtesting.strategies.timing.ma_timing import _strategy_ma_timing
+from fundforge.backtesting.strategies.timing.trend_drawdown import _strategy_trend_drawdown
 from fundforge.backtesting.strategies.timing.trend_timing import _strategy_trend_timing
+from fundforge.backtesting.strategies.trading.grid import _strategy_grid
+from fundforge.backtesting.strategies.trading.target_profit import _run_target_profit_plan
 from fundforge.core.nav import normalize_nav_points
 
 
@@ -49,7 +49,9 @@ def run_strategy_backtest(
         return {"error": f"Unsupported strategy_type: {strategy_type}"}
 
     if strategy_type == "target_profit_plan":
-        return _run_target_profit_plan(points, capital, fee_rate, params)
+        return _run_target_profit_plan(points, capital, 0, params)
+    if strategy_type == "double_down" and "annual_plan_capital" in params:
+        fee_rate = 0
 
     state = _new_state(capital)
     timeline: List[Dict[str, Any]] = []
@@ -64,7 +66,16 @@ def run_strategy_backtest(
         "consecutive_sell": 0,
     }
 
-    ma_cache = _moving_averages(points, [10, 20, 60])
+    windows = [10, 20, 60]
+    if strategy_type == "ma_timing":
+        try:
+            window = float(params.get("ma_days", 20))
+        except (TypeError, ValueError, OverflowError):
+            window = 0.0
+        if not window.is_integer() or window < 1:
+            return {"error": "ma_days must be a positive integer"}
+        windows = [int(window)]
+    ma_cache = _moving_averages(points, windows)
 
     for index, point in enumerate(points):
         date = point.date
