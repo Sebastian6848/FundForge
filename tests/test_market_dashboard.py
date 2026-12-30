@@ -289,3 +289,79 @@ def test_retail_gold_uses_current_quote_and_previous_price():
         ("周大福", 1095, "0.00%"),
     ]
     assert all(row["retail"] for row in rows)
+
+
+def test_stock_overview_pages_and_venues(monkeypatch):
+    import json
+
+    from fundforge.data.providers.sina import beijing
+    from fundforge.data.providers.tencent import client as tencent
+
+    quotes = [
+        {"s": f"SZSE:{i:06}", "d": [f"{i:06}", "Finance", i, 10, i - 2, "CNY", "stock"]}
+        for i in range(1, 24)
+    ]
+    quotes.append({"s": "SSE:600001", "d": ["600001", "Finance", 500, 10, 3, "CNY", "stock"]})
+    monkeypatch.setattr(tv, "_scan", lambda *a, **kw: quotes)
+
+    def batch(codes):
+        return [
+            {"code": code, "price": price, "marketCap": shares * price / 1e8, "changePercent": pct}
+            for code, _, shares, price, pct, *_ in (item["d"] for item in quotes)
+            if code in codes
+        ]
+
+    monkeypatch.setattr(tencent, "get_realtime_quotes", batch)
+    bj = {"symbol": "bj920001", "code": "920001", "trade": 3, "mktcap": 12, "changepercent": 6}
+    pages = iter([[bj, bj], [dict(bj, symbol="bj920002", code="920002", trade=0), {"symbol": "sh600001"}]])
+    monkeypatch.setattr(beijing, "get", lambda *a, **kw: json.dumps(next(pages)))
+    client = create_app(initialize_database=False).test_client()
+    url = "/api/stock/overview"
+    result = client.get(url).json
+    assert result["counts"] == {"sh": 1, "sz": 23, "bj": 1}
+    assert result["total"] == 25 and len(result["data"]) == 20
+    assert result["data"][0]["cap"] == 120000
+    second = client.get(url + "?exchange=sz&page=2").json
+    assert [r["code"] for r in second["data"]] == ["000003", "000002", "000001"]
+    assert DataGateway().stock_overview("sz", "gain", page_size=100)["total"] == 21
+    assert client.get(url + "?exchange=bj&mode=gain").json["data"][0]["code"] == "920001"
+    for query in ("page=0", "page_size=x", "page_size=30", "exchange=hk", "mode=price"):
+        assert client.get(url + "?" + query).status_code == 400
+
+
+def test_stock_overview_partial_feed(monkeypatch):
+    from fundforge.data.markets.dashboard import stocks
+
+    monkeypatch.setattr(tv, "_scan", lambda *a, **kw: [])
+    monkeypatch.setattr(stocks, "beijing_quotes", lambda: [{"code": "920001", "cap": 10, "pct": 0}])
+    result = DataGateway().stock_overview("bj", "gain")
+    assert result["success"] and result["missing"] == ["sh", "sz"] and result["total"] == 0
+
+
+def test_mainland_rank_uses_company_market_cap(monkeypatch):
+    from fundforge.data.markets.dashboard import stocks
+    from fundforge.data.providers.tencent import client as tencent
+
+    # The class-count product would place 688825 below both banks.
+    data = [
+        ("601939", 21183100000, 11.79, 30842.68),
+        ("688825", 4503039000, 35.94, 24397.55),
+        ("601288", 319244000000, 7.85, 27473.67),
+        ("600519", 1250080000, 1561.12, 19515.27),
+        ("600001", 100000000000, 99, None),
+    ]
+    monkeypatch.setattr(tv, "_scan", lambda *a, **kw: [
+        {"s": "SSE:" + code, "d": [code, "Finance", shares, price, 1, "CNY", "stock"]}
+        for code, shares, price, _ in data
+    ])
+    monkeypatch.setattr(tencent, "get_realtime_quotes", lambda codes: [
+        {"code": code, "price": price, "marketCap": cap, "changePercent": -1.99}
+        for code, _, price, cap in data
+    ])
+    monkeypatch.setattr(stocks, "beijing_quotes", list)
+    for exchange in ("all", "sh"):
+        result = DataGateway().stock_overview(exchange)
+        assert result["excluded"] == 1
+        rows = result["data"]
+        assert [row["code"] for row in rows] == ["601939", "601288", "688825", "600519"]
+        assert rows[2]["cap"] == pytest.approx(2439755000000)

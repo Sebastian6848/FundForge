@@ -17,7 +17,7 @@ from fundforge.data.cleaning.series import (
     symbol,
 )
 from fundforge.data.markets import overview, prices
-from fundforge.data.markets.dashboard import headlines, heatmap, sessions, trends
+from fundforge.data.markets.dashboard import headlines, heatmap, sessions, stocks, trends
 from fundforge.data.markets.dashboard import world as global_board
 from fundforge.data.markets.equities import EquityResearch, choose
 from fundforge.data.markets.sectors import get_market_data_service
@@ -161,6 +161,7 @@ class MarketGateway(EquityResearch):
 
     market_sessions = staticmethod(sessions.sessions)
     world_market = staticmethod(global_board.world)
+    stock_overview = staticmethod(stocks.stock_overview)
     market_heatmap = staticmethod(heatmap.heatmap)
     market_trends = staticmethod(trends.trends)
     world_news = staticmethod(headlines.headlines)

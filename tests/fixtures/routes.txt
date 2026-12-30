@@ -43,6 +43,7 @@ GET /api/stock/<code>/kline
 GET /api/stock/<code>/profile
 GET /api/stock/<code>/quote
 GET /api/stock/<code>/valuation
+GET /api/stock/overview
 GET /api/stock/search
 GET /api/watchlist
 POST /api/watchlist

@@ -41,6 +41,7 @@ class FundForge:
     market_pulse = staticmethod(gateway.market_pulse)
     market_sessions = staticmethod(gateway.market_sessions)
     world_market = staticmethod(gateway.world_market)
+    stock_overview = staticmethod(gateway.stock_overview)
     market_heatmap = staticmethod(gateway.market_heatmap)
     market_trends = staticmethod(gateway.market_trends)
     world_news = staticmethod(gateway.world_news)

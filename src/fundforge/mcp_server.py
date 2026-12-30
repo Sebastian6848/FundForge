@@ -99,6 +99,9 @@ def create_server(sdk: FundForge):
         description="Index quotes and charts by region: asia, us, europe, macro.",
     )
     server.add_tool(
+        sdk.stock_overview, name="stock_overview", description="A shares by cap or gain. Exchange all/sh/sz/bj, page size 20/50/100."
+    )
+    server.add_tool(
         sdk.market_heatmap, name="market_heatmap", description="Sector heatmap for cn, sp500 or adr."
     )
     server.add_tool(

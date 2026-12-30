@@ -1,6 +1,8 @@
 import { ref, toValue, watch } from 'vue'
 import client from '../../shared/api/client'
 
+export const stockOverview = (params, signal) => client.get('/stock/overview', { params, signal })
+
 export const searchStocks = (q, signal) =>
   client.get('/stock/search', { params: { q }, signal, timeout: 12000 })
 
