@@ -94,11 +94,24 @@
         </div>
         <span class="risk-sep"></span>
         <div class="risk-item">
-          <span class="risk-label">年化波动率</span>
+          <span class="risk-label">年化波动率 (1年)</span>
           <span class="risk-val tabular-nums">
             {{ riskMetrics.volatility_1y != null ? riskMetrics.volatility_1y + '%' : '--' }}
           </span>
         </div>
+        <div class="risk-item">
+          <span class="risk-label">下行波动率 (1年)</span>
+          <span class="risk-val tabular-nums">{{ riskMetrics.downside_deviation_1y != null ? riskMetrics.downside_deviation_1y + '%' : '--' }}</span>
+        </div>
+        <div class="risk-item">
+          <span class="risk-label">索提诺比率 (1年)</span>
+          <span class="risk-val tabular-nums">{{ riskMetrics.sortino_ratio_1y ?? '--' }}</span>
+        </div>
+        <small v-if="riskMetrics.methodology" class="risk-note">
+          {{ riskMetrics.methodology.basis === 'reinvest' ? '已计入匹配除息日的现金分红' : '单位净值，未复权' }}
+          · 年化按 {{ riskMetrics.methodology.periods_per_year }} 期
+          <strong v-if="riskMetrics.methodology.extreme_dates?.length"> · 存在超过 50% 的单期变动</strong>
+        </small>
       </div>
     </div>
 
@@ -560,8 +573,15 @@ export default {
   letter-spacing: -0.3px;
 }
 
+.risk-note {
+  flex-basis: 100%;
+  color: var(--text-tertiary);
+  font-size: 11px;
+}
+
 .risk-strip {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 18px;
   padding: 12px 22px;

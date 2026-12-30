@@ -66,6 +66,11 @@ def save_ledger(db, name, positions, ledger_id=0, revision=0):
         fail("账本编号或版本无效")
     try:
         if ledger_id:
+            from fundforge.portfolio.account.journal import track_edit
+
+            prior = db.get(AssetLedger, ledger_id)
+            if prior and prior.revision == revision:
+                track_edit(db, prior, positions)
             result = db.execute(
                 update(AssetLedger)
                 .filter_by(id=ledger_id, revision=revision)

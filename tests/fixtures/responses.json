@@ -35,7 +35,7 @@
       200,
       {
         "metrics": {
-          "annual_return_rate": 9174641.25,
+          "annual_return_rate": null,
           "average_capital_usage": 10.0,
           "average_invested": 1000.0,
           "buy_count": 1,
@@ -44,6 +44,8 @@
           "holding_days": 3,
           "max_cost": 1000.0,
           "max_drawdown": -2.94,
+          "plan_annual_return": null,
+          "plan_return_rate": 0.98,
           "sell_count": 0
         },
         "signals": [
@@ -67,7 +69,7 @@
           "strategy_type": "fixed_amount"
         },
         "summary": {
-          "annual_return": 9174641.25,
+          "annual_return": null,
           "average_invested": 1000.0,
           "buy_count": 1,
           "capital_usage_rate": 10.0,
@@ -78,6 +80,9 @@
           "investment_count": 1,
           "max_cost": 1000.0,
           "max_drawdown": -2.94,
+          "peak_deployed": 1000.0,
+          "plan_annual_return": null,
+          "plan_return_rate": 0.98,
           "return_rate": 9.84,
           "sell_count": 0,
           "total_asset": 10098.35,

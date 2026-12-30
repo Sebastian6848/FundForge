@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | 基金详情和快照 | `data/pipelines/detail.py`、`data/gateway.py`、`data/cache/snapshots.py`、`application/funds.py` | `tests/test_platform.py` |
 | 行业标签、持仓归属 | `data/pipelines/industry.py`、`analytics/fund_industry.py` | `tests/test_fund_industry_classification.py` |
-| 风险指标 | `analytics/risk.py` | `tests/test_platform.py` |
+| 风险指标 | `analytics/risk/` | `tests/test_risk.py`、`tests/test_platform.py` |
 | 回测和策略 | `backtesting/engine.py`、`backtesting/strategies/` | `tests/test_backtest_engine.py` |
 | 自选、分组和估值 | `portfolio/`、`data/pipelines/valuation.py` | `tests/test_platform.py` |
 | 市场行情、快讯与投研 | `market/`、`data/markets/market.py`、`application/research.py` | `tests/test_platform.py` |
@@ -129,11 +129,35 @@ Python、MCP 使用同名能力。HTTP 使用 `GET /api/stock/<code>/<路径>`�
 - 同花顺、东方财富、新浪、巨潮、集思录按实际站点区分。天天基金、基金移动接口和 AKShare 东财封装共用东财上游，数据桥是传输层。多条请求路径无法消除同一上游的故障。`public_funds.get` 使用有界进程缓存，连续三次连接失败、403、429 或服务端错误后对该主机冷却 60 秒。
 - 对照了[天天基金详情](https://fund.eastmoney.com/110022.html)、[laicai 的持仓解析](https://github.com/SnowWarri0r/laicai/blob/d63e786/services/fund_holdings.py)、[real-time-fund 的移动端持仓和新浪估值](https://github.com/hzm0321/real-time-fund/blob/1a02c83/app/api/fund.js)与 [daily_stock_analysis 的失败冷却](https://github.com/ZhuLinsen/daily_stock_analysis/blob/80f0582/data_provider/efinance_fetcher.py)。
 
+### 风险与收益口径
+
+SDK 和 MCP 共用以下离线接口。净值点含 `date`、`nav` 或 `net_worth`，传入 `as_of` 时包含当天。年利率、权重和冲击以小数输入，收益、回撤、波动率和概率按百分数输出，比率无量纲。分母为零时比率为空。默认一年 252 期，无风险年利率 0.02，目标年利率 0。周度和月度数据需显式设置 `periods_per_year`。默认按相邻有效观测计算，不插值。单期绝对变动超过 50% 的日期列在 `methodology.extreme_dates`。
+
+- `analyze_performance` 用 N 个净值的 N−1 个简单收益。复合年化为末初比的 P/(N−1) 次方减一，P 是每年期数。年化波动率为总体标准差乘 √P。[夏普比率](https://web.stanford.edu/~wfsharpe/art/sr/sr.htm)采用每期超额收益均值除以总体标准差再乘 √P，无风险利率按年利率除以 P。兼容字段 `legacy_sharpe_ratio` 仅保留复合年化减无风险利率的分子定义。下行偏差对低于目标的部分平方，按全部收益期求平均后年化开方。Sortino 和 Omega 使用同一目标。滚动收益按 window 期计算。
+- `analyze_drawdowns` 以非正数返回相对历史高点的回撤。前十段按深度排序，平均回撤取各段最深值的均值，水下时间占比按观测点统计，恢复耗时从谷底计至首次回到前高，未恢复时为空。兼容摘要 `risk_metrics` 的 max_drawdown_* 仍为正幅度，默认以最新净值日向前取自然月，日频一年和三年年化至少需要 200 和 600 个收益期。基金详情、缓存和对比按当前计算模块重算，数据库仅保留原有摘要列。
+- `analyze_tail_risk` 将 n 个收益从低到高排列，取最差 k = ceil(n × (1−置信度)) 期。VaR 是第 k 个收益的相反数，CVaR 是这 k 期平均收益的相反数，全为盈利时可为负。区间为一个观测期，周月按收益结束日归组，含不完整周月。历史尾部估计不能作为未来损失上限。
+- `analyze_benchmark` 和 `analyze_diversification` 要求同币种同口径输入，先对齐共同净值日。基准由调用方提供，Alpha 为超额收益回归截距乘 P，捕获率为基准上涨或下跌期双方收益之和的比。组合采用固定非负权重，年化总体协方差使用小数平方。边际贡献为协方差矩阵乘权重后除以组合波动，乘单项权重得到分项贡献，单位为波动率百分点。组合无波动时贡献为空。
+- `stress_test_portfolio` 用期初金额乘各资产总冲击，或在指定首末日按买入持有回放，缺失日期报错。`analyze_fund_risk` 读取已提供的基金详情，规模分位为不高于最新规模的有效样本占比。报告年龄从报告期末起算，前十披露占比不代表全部持仓。账本 `valuation_quality` 标明成本代替的数量和金额，有代替时集中度与股票覆盖率为空。
+
+`basis="unit"` 使用单位净值，`adjusted` 要求调用者已将复权值放入输入净值列，`reinvest` 按除息日每份现金 `cash_dividend` 以当日净值再投。集成基金详情按除息日匹配每十份派息，匹配到时自动采用再投口径，不改写原净值。缺失分红、拆分、汇率不会自动补齐。累计净值不作为复权净值。
+
+回测按单位净值成交。卖出按持仓比例释放成本，指定批次时按该批成本释放。累计盈亏除以截至当时的最大净投入（初始资金减历史最低交易后现金）得到投入收益率，除以初始总资金得到计划收益率。跨策略比较优先看计划收益。按完整回测自然日数和 365.25 天复合年化，少于 30 天不提供年化。回撤从初始资金起算，含现金与首日费用。定盈计划触发条件仍按本轮收益判断。
+
 ### 本地资产账本
 
 同源 `GET /api/ledgers` 对应 `FundForge.list_ledgers()`。用 `POST /api/ledgers` 提交 `name` 和完整的 `positions` 数组。每行含 `kind`、`name`、`units`，基金和 A 股分别用 `fund`、`stock`，另填六位字符串 `code` 与单位成本 `cost`。现金用 `cash`，数量为人民币余额。修改时携带 `id` 和 `revision`，版本冲突返回 409。SDK 和 MCP 的 `save_ledger` 使用 `ledger_id` 指定已有账本。持仓以整本快照存入 SQLite，不会执行交易。
 
 `GET /api/ledgers/<id>?penetrate=1` 对应 `analyze_ledger(ledger_id, penetrate=True)`。市值按数量乘单价计算，股票使用行情价，返回相对昨收的日涨跌幅 `change_pct`（百分点，缺失时不显示数值），基金优先使用日期晚于净值日的估算，再取公布净值。缺少报价标记成本代替。敞口按股票代码合并，金额为直接持股市值加各基金市值乘以披露比例，分母为包含现金的总资产。报告期和披露来源逐只保留，无法识别的部分不分配。
+
+### 账户净值与交易流水
+
+- `GET /api/ledgers/<id>/transactions` 或 `get_transactions(ledger_id)` 返回 `book` 和按交易日期倒序的 `transactions`。写入 `POST` 同路径，传 `revision`、`action`、`entries`。普通操作每次一条，SDK 和 MCP 用 `record_transaction(ledger_id, revision, entry, action="record")`。版本冲突返回 409，重新加载后核对再提交。所有记录仅用于本地记账。
+- 每笔含账本内唯一的字符串 `id`、上海日期 `tradeDate`、`kind`、`type` 和名称 `fundName`。为兼容旧记录，股票也用 `fundCode` 表示代码。基金和股票用 `buy` 或 `sell`，单价 `nav`，买入传不含费用的 `amount`，卖出传 `share`，另列非负费用 `fee`。买入按含费用的加权平均成本入账，卖出保持单位成本。补录若影响后续买卖成本或造成余额不足会被拒绝。现金按名称区分，`deposit`、`withdraw` 和 `dividend` 的 `amount` 均填正数。买卖指定 `cashAccount` 时走内部余额，否则买入金额加费用为净流入，卖出净额为流出。分红计入账户收益。开始记账或保存估值后，直接编辑份额产生当日 `transfer`，按收盘市值计外部流量。
+- 基金挂单用 `status=pending`，`settle` 提交原编号、相同交易日与公布净值，`cancel` 只提交编号。挂单和撤单均不参与核算。浏览器用 `migrate` 导入已有账本的独立基金记录，按编号及内容去重，不改变当前持仓，撤单保留编号防止再次导入。旧版补入和文件替换分别用 `merge`、`restore` 加完整 `positions`，不能修改非基金资产。单独替换基金不能破坏与现金、实物调整的关联。
+- `GET /api/ledgers/<id>/performance` 或 `analyze_portfolio_performance(ledger_id, opening_date="", refresh=True)` 从当前余额反向扣除已结算的数量变化，保留已清仓资产。推算有期初余额时先返回 `opening_required` 和 `opening`，传入早于首笔交易的期初估值日确认。推算余额未变且日期仍有效时沿用已确认日期。历史股票用不复权收盘价，基金用单位净值，现金按面值，需自行记入分红。缺少期初或流水日所需报价时停止核算，其他日期仅保留当时持有资产都有报价的观测，返回 `as_of` 和警告。SQLite 按账本保留最近一次成功报告，`refresh=0` 可读取同版本报告。计算期间版本变化会拒绝写入。
+- `calculate_twr(points)` 输入日期递增的 `date/value/flow`，取每日收盘市值和外部净流入。首日无流量时将市值作为初始投入。前期有余额时各期因子为 `(期末市值 − 当期净流入) / 前期市值`，从空仓投入时为 `市值 / 净投入`。逐期连乘得到单位净值。累计损益为期末市值减累计净投入。风险按首日收盘后的净值变化计算，采用每年 252 期、无风险年利率 2%，估值稀疏时省略日频年化指标。首日成交费用进入累计 TWR。
+- `contributions` 按逐期持仓市值变化扣除每项资产的资金进出，还原含费用损益。分红计入收款现金账户。将各资产损益除以上期账户市值（空仓重新投入时用净流入），与同期账户收益率的协方差除以账户收益率方差，得到风险占比。占比乘以年化波动率得到波动贡献，方差为零时占比留空。期末市值为零的历史资产仍计入。
+- `calculate_xirr(flows)` 接收投资者视角的 `date/amount`，投入负、回款正，期末市值作为回款，合并同日金额，以实际天数除以 365 折现。以对数利率区间 [-36, 36] 搜索并二分求根。缺少异日正负流量、未找到根或检出多根时返回空值及原因，非传统现金流的有限扫描可能漏掉相邻根。TWR、XIRR 和风险收益率均输出百分比。
 
 ### MCP 和自动化
 

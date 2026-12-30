@@ -1,3 +1,4 @@
+import { formatChinaDate } from '../../../cleaning/dates.js';
 import type {
   FundAssetAllocationDto,
   FundDividendListDto,
@@ -39,7 +40,6 @@ import {
   firstString,
   managerCompany,
   latestScaleValue,
-  formatChinaDate,
   filterNavHistory,
   toStringValue,
   toNullableString,

@@ -101,17 +101,6 @@ class FundDataCleaner:
                         }
                     )
 
-            # 过滤首日异常数据（如面值1.0与实际净值100+差异巨大）
-            # 新成立ETF常常第一天显示面值1.0，第二天显示实际参考净值(如100)，导致计算涨幅异常
-            if len(cleaned) >= 2:
-                try:
-                    v0 = float(cleaned[0]["net_worth"])
-                    v1 = float(cleaned[1]["net_worth"])
-                    if v0 > 0 and abs((v1 - v0) / v0) > 0.5:
-                        cleaned.pop(0)
-                except (ValueError, TypeError):
-                    pass
-
             return cleaned
 
         elif data_type == "position":

@@ -5,7 +5,7 @@ from typing import Any, Dict, List, Optional
 
 from fundforge.backtesting.accounting import _target_profit_snapshot
 from fundforge.backtesting.indicators import _moving_averages
-from fundforge.backtesting.metrics import _build_target_profit_summary
+from fundforge.backtesting.metrics import _build_summary, strategy_metrics
 from fundforge.backtesting.parameters import _num
 from fundforge.core.nav import NavPoint
 
@@ -20,7 +20,6 @@ def _run_target_profit_plan(
     timeline: List[Dict[str, Any]] = []
     trades: List[Dict[str, Any]] = []
     signals: List[Dict[str, Any]] = []
-    first_trade_date: Optional[str] = None
     last_trade_date: Optional[str] = None
     last_trade_nav: Optional[float] = None
     next_buy_amount = plan["buy_amount"]
@@ -59,14 +58,12 @@ def _run_target_profit_plan(
         fee: float = 0.0,
         cost_basis_override: Optional[float] = None,
     ) -> None:
-        nonlocal first_trade_date, last_trade_date, last_trade_nav
-        if first_trade_date is None:
-            first_trade_date = date
+        nonlocal last_trade_date, last_trade_nav
         last_trade_date = date
         last_trade_nav = nav
         total_asset = cash + current_value(nav)
         cost = current_cost() if cost_basis_override is None else cost_basis_override
-        total_return = total_asset - cycle_start_cash
+        total_return = total_asset - capital
         trades.append(
             {
                 "index": len(trades) + 1,
@@ -84,7 +81,6 @@ def _run_target_profit_plan(
                 "cash": round(cash, 2),
                 "total_asset": round(total_asset, 2),
                 "return": round(total_return, 2),
-                "return_rate": round((total_return / cost * 100) if cost > 0 else 0, 2),
                 "status": reason,
             }
         )
@@ -190,27 +186,14 @@ def _run_target_profit_plan(
 
         timeline.append(_target_profit_snapshot(date, nav, cash, lots, capital, traded))
 
-    summary = _build_target_profit_summary(
-        points, timeline, trades, capital, first_trade_date, last_trade_date, completed_cycles
-    )
+    summary = _build_summary(points, timeline, trades, capital)
+    summary["completed_cycles"] = completed_cycles
     return {
         "summary": summary,
         "timeline": timeline,
         "trades": trades,
         "signals": signals,
-        "metrics": {
-            "holding_days": summary["holding_days"],
-            "max_cost": summary["max_cost"],
-            "cumulative_return": summary["total_return"],
-            "average_invested": summary["average_invested"],
-            "capital_return_rate": summary["return_rate"],
-            "annual_return_rate": summary["annual_return"],
-            "plan_return_rate": summary["plan_return_rate"],
-            "plan_annual_return": summary["plan_annual_return"],
-            "average_capital_usage": summary["capital_usage_rate"],
-            "buy_count": summary["buy_count"],
-            "sell_count": summary["sell_count"],
-        },
+        "metrics": strategy_metrics(summary),
         "strategy_config": {
             "strategy_type": "target_profit_plan",
             "capital": round(capital, 2),

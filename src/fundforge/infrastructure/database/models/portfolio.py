@@ -39,3 +39,23 @@ class AssetLedger(Base):
     name = Column(String(40), nullable=False, unique=True)
     revision = Column(Integer, nullable=False)
     positions = Column(JSON, nullable=False)
+
+
+class LedgerEntry(Base):
+    """Client identifiers are scoped to one book, including cancelled orders."""
+
+    __tablename__ = "ledger_entry"
+
+    ledger_id = Column(Integer, primary_key=True)
+    entry_id = Column(String(128), primary_key=True)
+    payload = Column(JSON, nullable=False)
+
+
+class LedgerValuation(Base):
+    """Latest reproducible account series for a book revision."""
+
+    __tablename__ = "ledger_valuation"
+
+    ledger_id = Column(Integer, primary_key=True)
+    revision = Column(Integer, nullable=False)
+    report = Column(JSON, nullable=False)

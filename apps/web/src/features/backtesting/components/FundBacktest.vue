@@ -3,7 +3,7 @@
     <header class="page-title">
       <div>
         <h2>投资回测</h2>
-        <p>多策略基金历史回测，按单位净值模拟买卖、持仓和收益表现。</p>
+        <p>多策略基金历史回测，按单位净值模拟，未计分红。投入收益按初始现金减最低现金余额计算，计划收益按初始总资金计算。未满 30 天不显示年化。</p>
       </div>
       <div class="flow-steps">
         <span class="active">1 选择策略</span>
@@ -559,11 +559,12 @@ export default {
         { label: '最大成本', value: `${formatMoney(s.max_cost)} 元` },
         { label: '累计收益', value: `${formatMoney(s.total_return)} 元`, className: returnClass(s.total_return) },
         { label: '平均投入资金', value: `${formatMoney(s.average_invested)} 元` },
+        { label: '最大净投入', value: `${formatMoney(s.peak_deployed)} 元` },
         { label: '投入资金收益率', value: formatPercent(s.return_rate), className: returnClass(s.return_rate) },
         { label: '投入资金年化收益率', value: formatPercent(s.annual_return), className: returnClass(s.annual_return) },
         { label: '总计划资金', value: `${formatMoney(s.total_capital)} 元` },
-        { label: '计划资金收益率', value: formatPercent(s.plan_return_rate ?? s.return_rate), className: returnClass(s.plan_return_rate ?? s.return_rate) },
-        { label: '计划资金年化收益率', value: formatPercent(s.plan_annual_return ?? s.annual_return), className: returnClass(s.plan_annual_return ?? s.annual_return) },
+        { label: '计划资金收益率', value: formatPercent(s.plan_return_rate), className: returnClass(s.plan_return_rate) },
+        { label: '计划资金年化收益率', value: formatPercent(s.plan_annual_return), className: returnClass(s.plan_annual_return) },
         { label: '最大回撤', value: formatPercent(s.max_drawdown), className: 'negative' },
         { label: '资金平均利用率', value: formatPercent(s.capital_usage_rate) },
         { label: '买入次数', value: `${s.buy_count || 0} 次` },
@@ -653,7 +654,7 @@ export default {
         trade.cost,
         trade.nav,
         trade.return,
-        `${trade.return_rate}%`,
+        formatPercent(trade.return_rate),
         trade.status
       ])
       const csv = [headers, ...rows]
@@ -774,7 +775,7 @@ export default {
       if (chartType.value === 'asset') {
         series.push(
           {
-            name: '累计投入',
+            name: '持仓成本',
             type: 'line',
             data: timeline.map(item => item.invested),
             yAxisIndex: 1,
@@ -848,6 +849,7 @@ export default {
     }
 
     function formatPercent(value) {
+      if (value == null) return '--'
       const num = Number(value)
       return Number.isFinite(num) ? `${num.toFixed(2)}%` : '--'
     }

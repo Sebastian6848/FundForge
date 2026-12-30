@@ -5,7 +5,8 @@ from datetime import date
 
 from sqlalchemy.orm import Session
 
-from fundforge.analytics.risk import calculate_risk_metrics
+from fundforge.analytics import account
+from fundforge.analytics.risk import calculate_risk_metrics, disclosures, relative, reports
 from fundforge.backtesting.service import run_backtest
 from fundforge.core.fund_codes import normalize_fund_code
 from fundforge.data.cache.snapshots import read_snapshot
@@ -108,6 +109,39 @@ class FundForge:
         with self.sessions() as db, db.begin():
             return save_ledger(db, name, positions, ledger_id, revision)
 
+    calculate_twr = staticmethod(account.calculate_twr)
+    calculate_xirr = staticmethod(account.calculate_xirr)
+
+    def get_transactions(self, ledger_id: int) -> dict:
+        """读取指定账本版本、持仓和全部流水，含挂单与撤单。"""
+        from fundforge.portfolio.account.journal import read
+
+        with self.sessions() as db:
+            return read(db, ledger_id)
+
+    def record_transaction(self, ledger_id: int, revision: int, entry: dict, action: str = "record") -> dict:
+        """经用户同意记账。entry 含 id、tradeDate、kind、fundCode、fundName、type、nav、amount（卖用 share）、
+        可选 fee 和 cashAccount。fund/stock 买卖用 buy/sell，cash 用 deposit/withdraw/dividend。
+        基金可 status=pending。settle 提供 id、tradeDate、nav，cancel 提供 id。
+        """
+        from fundforge.portfolio.ledgers import fail
+
+        if action not in ("record", "settle", "cancel"):
+            fail("未知交易操作")
+        return self.write_transactions(ledger_id, revision, action, [entry])
+
+    def write_transactions(self, ledger_id, revision, action, entries, positions=None):
+        from fundforge.portfolio.account.journal import write
+
+        with self.sessions() as db, db.begin(), db.no_autoflush:
+            return write(db, ledger_id, revision, action, entries, positions)
+
+    def analyze_portfolio_performance(self, ledger_id: int, opening_date: str = "", refresh: bool = True) -> dict:
+        """按真实流水重建账户市值、TWR、XIRR 和风险。存在期初余额时需确认首笔交易前的期初日期。"""
+        from fundforge.portfolio.account.performance import analyze
+
+        return analyze(self, ledger_id, opening_date, refresh)
+
     def analyze_ledger(self, ledger_id: int, penetrate: bool = False) -> dict:
         """Value a CNY book. Set penetrate for reported fund stocks and overlapping exposure."""
         from fundforge.portfolio.exposure import analyze
@@ -183,6 +217,17 @@ class FundForge:
                 },
             )
 
+    analyze_fund_risk = staticmethod(disclosures.analyze_fund_risk)
+    stress_test_portfolio = staticmethod(relative.stress_test_portfolio)
+    analyze_performance = staticmethod(reports.analyze_performance)
+    analyze_drawdowns = staticmethod(reports.analyze_drawdowns)
+    analyze_tail_risk = staticmethod(reports.analyze_tail_risk)
+    analyze_benchmark = staticmethod(relative.analyze_benchmark)
+    analyze_diversification = staticmethod(relative.analyze_diversification)
+
     @staticmethod
-    def risk_metrics(points: list[dict], *, as_of: date | None = None) -> dict | None:
-        return calculate_risk_metrics(points, as_of=as_of)
+    def risk_metrics(points: list[dict], *, as_of: date | None = None, periods_per_year: int = 252,
+                     risk_free_rate: float = .02, target_rate: float = 0., basis: str = "unit") -> dict | None:
+        """基金多周期摘要。回撤为正幅度，年利率传小数。负回撤明细请用 analyze_drawdowns。"""
+        return calculate_risk_metrics(points, as_of=as_of, periods_per_year=periods_per_year,
+                                      risk_free_rate=risk_free_rate, target_rate=target_rate, basis=basis)

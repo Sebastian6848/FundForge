@@ -2,6 +2,9 @@ import { fundAPI } from '../funds/api'
 import api from '../../shared/api/client'
 
 export const ledgerAPI = {
+  transactions: id => api.get('/ledgers/' + id + '/transactions'),
+  write: (id, payload) => api.post('/ledgers/' + id + '/transactions', payload),
+  performance: (id, params, signal) => api.get('/ledgers/' + id + '/performance', { params, signal, timeout: 180000 }),
   list: () => api.get('/ledgers'),
   save: book => api.post('/ledgers', book),
   analyze: (id, penetrate, signal) => api.get('/ledgers/' + id, {
