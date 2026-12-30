@@ -92,20 +92,6 @@
               </svg>
               <span v-show="!sidebarCollapsed">投研看板</span>
             </button>
-            <button
-              class="nav-item"
-              :class="{ active: compareMode }"
-              @click="handleSidebarCompare"
-              title="基金对比"
-            >
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M18 20V10" />
-                <path d="M12 20V4" />
-                <path d="M6 20v-6" />
-              </svg>
-              <span v-show="!sidebarCollapsed">基金对比</span>
-              <span v-if="!sidebarCollapsed && compareFunds.length" class="nav-count">{{ compareFunds.length }}</span>
-            </button>
           </div>
           <div class="nav-group planned" v-for="item in future" :key="item.name">
             <button class="nav-item" disabled :title="item.name + ' · 筹备中'">
@@ -162,7 +148,7 @@
             <h1 class="page-heading">{{ pageTitle }}</h1>
           </div>
 
-          <div class="topbar-search">
+          <div v-if="viewMode !== 'fundList' || route.query.tab !== 'compare'" class="topbar-search">
             <InstrumentSearch
               v-if="isStock || ['dashboard', 'assets', 'research'].includes(viewMode)"
               :key="viewMode"
@@ -175,14 +161,6 @@
           <nav v-if="viewMode === 'stock'" class="stock-links" aria-label="个股研究分区">
             <button v-for="(label, key) in stockSections" :key="key" @click="goToSection(key)">{{ label }}</button>
           </nav>
-          <div v-else-if="!isStock" class="topbar-actions">
-            <button class="ui-btn ui-btn-primary" @click="handleSidebarCompare">
-              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M12 5v14M5 12h14" />
-              </svg>
-              <span>{{ compareMode ? '退出对比' : '添加对比' }}</span>
-            </button>
-          </div>
         </header>
 
         <main class="workspace-main">
@@ -227,11 +205,6 @@
           <div class="drawer-body">
             <FundWatchlist
               @view-fund="handleDrawerFundView"
-              @add-to-compare="handleAddToCompare"
-              :compareMode="compareMode"
-              :compareFunds="compareFunds"
-              :showCompareToggle="true"
-              @toggle-compare="toggleCompareMode"
             />
           </div>
         </div>
@@ -258,8 +231,7 @@ const goToSection = key => document.getElementById('stock-panel-' + key)?.scroll
 const router = useRouter()
 const route = useRoute()
 const store = useWorkspace()
-const { compareFunds, watchlistDrawerOpen } = storeToRefs(store)
-const { handleAddToCompare, handleSidebarCompare, toggleCompareMode } = store
+const { watchlistDrawerOpen } = storeToRefs(store)
 const handleHeaderSearch = store.openFund
 const watchlistTrigger = ref(null)
 const drawerClose = ref(null)
@@ -278,7 +250,6 @@ function handleDrawerFundView(selection) {
 const viewMode = computed(() => route.name)
 const isStock = computed(() => ['stock', 'stockList'].includes(viewMode.value))
 const pageTitle = computed(() => String(route.meta.title || '市场大盘'))
-const compareMode = computed(() => route.name === 'compare')
 const canGoBack = computed(() => Boolean(route.fullPath && window.history.state?.back))
 const goBack = () => router.back()
 const navigateToMode = name => {

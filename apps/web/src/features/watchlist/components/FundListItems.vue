@@ -6,8 +6,7 @@
       class="list-item"
       :class="{ 
         'selected': selectedFunds.includes(fund.fund_code),
-        'dragging': isDragging(index),
-        'in-compare': isInCompare(fund.fund_code)
+        'dragging': isDragging(index)
       }"
       :draggable="editMode"
       @dragstart="$emit('drag-start', $event, index, groupId)"
@@ -29,20 +28,8 @@
         <span class="drag-handle">⋮⋮</span>
       </div>
 
-      <!-- 对比模式：添加按钮 -->
-      <div class="col-compare" v-if="compareMode && !editMode">
-        <button 
-          class="btn-compare" 
-          :class="{ 'in-compare': isInCompare(fund.fund_code) }"
-          @click.stop="$emit('add-to-compare', { code: fund.fund_code, name: fund.fund_name })"
-          :title="isInCompare(fund.fund_code) ? '已添加到对比' : '添加到对比'"
-        >
-          {{ isInCompare(fund.fund_code) ? '✓' : '+' }}
-        </button>
-      </div>
-
       <!-- 基金名称/代码 -->
-      <div class="col-name" @click="!editMode && !compareMode && $emit('view-fund', fund.fund_code)">
+      <div class="col-name" @click="!editMode && $emit('view-fund', fund.fund_code)">
         <div class="fund-name">{{ fund.fund_name }}</div>
         <div class="fund-code">{{ fund.fund_code }}</div>
       </div>
@@ -59,7 +46,7 @@
       </div>
 
       <!-- 操作按钮 -->
-      <div class="col-action" v-if="!editMode && !compareMode">
+      <div class="col-action" v-if="!editMode">
         <button 
           v-if="addToRealtimeMode"
           class="btn-icon btn-add-realtime" 
@@ -90,19 +77,14 @@ export default {
     selectedFunds: { type: Array, default: () => [] },
     draggingIndex: { type: Object, default: null },
     groupId: { type: [Number, null], default: null },
-    compareMode: { type: Boolean, default: false },
-    compareFunds: { type: Array, default: () => [] },
     addToRealtimeMode: { type: Boolean, default: false }
   },
-  emits: ['toggle-select', 'view-fund', 'remove-fund', 'drag-start', 'drag-end', 'drag-over', 'drop', 'add-to-compare', 'add-to-realtime'],
+  emits: ['toggle-select', 'view-fund', 'remove-fund', 'drag-start', 'drag-end', 'drag-over', 'drop', 'add-to-realtime'],
   methods: {
     isDragging(index) {
       return this.draggingIndex && 
              this.draggingIndex.index === index && 
              this.draggingIndex.groupId === this.groupId
-    },
-    isInCompare(fundCode) {
-      return this.compareFunds && this.compareFunds.some(f => f.code === fundCode)
     },
     formatChange(change) {
       if (!change && change !== 0) return '--'
@@ -145,7 +127,6 @@ export default {
 
 .col-checkbox { width: 24px; flex-shrink: 0; }
 .col-drag { width: 20px; flex-shrink: 0; }
-.col-compare { width: 28px; flex-shrink: 0; }
 .col-name { flex: 1; min-width: 0; overflow: hidden; }
 .col-nav { width: 65px; flex-shrink: 0; text-align: right; font-variant-numeric: tabular-nums; }
 .col-change { width: 62px; flex-shrink: 0; text-align: right; font-weight: 700; font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -172,33 +153,6 @@ export default {
 
 .drag-handle { cursor: grab; color: var(--text-tertiary); font-size: 14px; user-select: none; }
 .drag-handle:active { cursor: grabbing; }
-
-.btn-compare {
-  width: 22px;
-  height: 22px;
-  border: 1.5px solid var(--accent-primary);
-  border-radius: 50%;
-  background: transparent;
-  color: var(--accent-primary);
-  font-size: 13px;
-  font-weight: 700;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.2s ease;
-}
-
-.btn-compare:hover,
-.btn-compare.in-compare {
-  background: var(--accent-navy);
-  border-color: var(--accent-navy);
-  color: var(--text-inverse);
-}
-
-.list-item.in-compare {
-  background: var(--accent-primary-soft);
-}
 
 .btn-icon {
   width: 22px;

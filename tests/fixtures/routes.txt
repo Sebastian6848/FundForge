@@ -66,6 +66,7 @@ GET /api/ledgers
 POST /api/ledgers
 GET /api/ledgers/<int:ledger_id>
 GET /api/research/pulse
+GET /api/fund/comparison
 GET /api/ledgers/<int:ledger_id>/transactions
 POST /api/ledgers/<int:ledger_id>/transactions
 GET /api/ledgers/<int:ledger_id>/performance

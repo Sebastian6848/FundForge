@@ -1,32 +1,5 @@
 <template>
   <div class="watchlist-container">
-    <!-- 对比模式切换按钮 -->
-    <div v-if="showCompareToggle" class="compare-toggle-bar">
-      <button
-        class="btn-compare-toggle"
-        :class="{ active: compareMode }"
-        @click="$emit('toggle-compare')"
-      >
-        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M18 20V10M12 20V4M6 20v-6" />
-        </svg>
-        <span>{{ compareMode ? '退出对比' : '基金对比' }}</span>
-        <span v-if="compareFunds.length && compareMode" class="compare-count">{{ compareFunds.length }}</span>
-      </button>
-      <!-- 对比模式下显示已选基金 -->
-      <div v-if="compareMode && compareFunds.length > 0" class="compare-selected">
-        <div v-for="fund in compareFunds" :key="fund.code" class="compare-tag">
-          <span class="tag-name">{{ fund.name }}</span>
-        </div>
-      </div>
-      <div v-if="compareMode && compareFunds.length === 0" class="compare-hint">
-        点击下方基金的 <strong>+</strong> 按钮添加对比
-      </div>
-      <div v-if="compareMode && compareFunds.length === 1" class="compare-hint">
-        还需选择至少 <strong>1</strong> 只基金才能对比
-      </div>
-    </div>
-
     <!-- 头部操作栏 -->
     <div class="watchlist-header">
       <h2>
@@ -73,13 +46,6 @@
       </div>
     </div>
 
-    <!-- 估值更新提示 -->
-    <div v-if="lastEstimateUpdate && totalCount > 0" class="estimate-update-hint">
-      <span class="status-dot" style="width:6px;height:6px;border-radius:50%;background:var(--down-color);flex-shrink:0;"></span>
-      <span>估值更新于 {{ lastEstimateUpdate }}</span>
-      <span class="hint-auto">（自动刷新）</span>
-    </div>
-
     <!-- 加载状态 -->
     <div v-if="loading && totalCount === 0" class="loading-state">
       <div class="spinner"></div>
@@ -109,8 +75,6 @@
             :selectedFunds="selectedFunds"
             :draggingIndex="draggingIndex"
             :groupId="null"
-            :compareMode="compareMode"
-            :compareFunds="compareFunds"
             :addToRealtimeMode="addToRealtimeMode"
             @toggle-select="toggleSelect"
             @view-fund="viewFundDetail"
@@ -119,7 +83,6 @@
             @drag-end="onDragEnd"
             @drag-over="onDragOver"
             @drop="onDrop"
-            @add-to-compare="addToCompare"
             @add-to-realtime="$emit('add-to-realtime', $event)"
           />
         </div>
@@ -149,8 +112,6 @@
             :selectedFunds="selectedFunds"
             :draggingIndex="draggingIndex"
             :groupId="group.id"
-            :compareMode="compareMode"
-            :compareFunds="compareFunds"
             :addToRealtimeMode="addToRealtimeMode"
             @toggle-select="toggleSelect"
             @view-fund="viewFundDetail"
@@ -159,7 +120,6 @@
             @drag-end="onDragEnd"
             @drag-over="onDragOver"
             @drop="onDrop"
-            @add-to-compare="addToCompare"
             @add-to-realtime="$emit('add-to-realtime', $event)"
           />
           <div v-if="getGroupFunds(group.id).length === 0" class="group-empty">
@@ -168,6 +128,8 @@
         </div>
       </div>
     </div>
+
+    <footer v-if="lastEstimateUpdate && totalCount > 0" class="estimate-update-hint">估值更新于 {{ lastEstimateUpdate }}（自动刷新）</footer>
 
     <!-- 新建/编辑分组弹窗 -->
     <div v-if="showGroupModal" class="modal-overlay" @click.self="closeGroupModal">
@@ -195,7 +157,7 @@
 <script>
 import { storeToRefs } from 'pinia'
 import { useWatchlist } from '../store'
-import { ref, computed, onMounted, onUnmounted, nextTick, toRef } from 'vue'
+import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { watchlistAPI } from '../api'
 import FundListItems from './FundListItems.vue'
 
@@ -203,13 +165,10 @@ export default {
   name: 'FundWatchlist',
   components: { FundListItems },
   props: {
-    compareMode: { type: Boolean, default: false },
-    compareFunds: { type: Array, default: () => [] },
-    showCompareToggle: { type: Boolean, default: false },
     addToRealtimeMode: { type: Boolean, default: false }
   },
-  emits: ['view-fund', 'add-to-compare', 'toggle-compare', 'add-to-realtime'],
-  setup(props, { emit }) {
+  emits: ['view-fund', 'add-to-realtime'],
+  setup(_, { emit }) {
     const store = useWatchlist()
     const { watchlist, groups, loading, expandedGroups, lastEstimateUpdate, isRefreshingEstimates } = storeToRefs(store)
     const { loadWatchlist, refreshEstimates } = store
@@ -338,11 +297,6 @@ export default {
     // 查看详情
     const viewFundDetail = (fundCode) => {
       emit('view-fund', fundCode)
-    }
-
-    // 添加到对比
-    const addToCompare = (fund) => {
-      emit('add-to-compare', fund)
     }
 
     // 拖拽排序
@@ -522,8 +476,6 @@ export default {
       groupNameInput,
       lastEstimateUpdate,
       isRefreshingEstimates,
-      compareMode: toRef(props, 'compareMode'),
-      compareFunds: toRef(props, 'compareFunds'),
       loadWatchlist,
       refreshEstimates,
       toggleGroup,
@@ -533,7 +485,6 @@ export default {
       batchDelete,
       removeFund,
       viewFundDetail,
-      addToCompare,
       onDragStart,
       onDragEnd,
       onDragOver,
@@ -560,82 +511,6 @@ export default {
   height: 100%;
   display: flex;
   flex-direction: column;
-}
-
-/* 对比切换按钮区域 */
-.compare-toggle-bar {
-  margin-bottom: 12px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--glass-border-subtle);
-}
-
-.btn-compare-toggle {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  height: 34px;
-  padding: 0 14px;
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-md);
-  background: var(--bg-subtle);
-  cursor: pointer;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-primary);
-  transition: background-color 0.14s ease, border-color 0.14s ease;
-}
-
-.btn-compare-toggle:hover {
-  border-color: var(--border-strong);
-  background: var(--bg-hover);
-}
-
-.btn-compare-toggle.active {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--text-inverse);
-}
-
-.toggle-icon {
-  font-size: 15px;
-}
-
-.compare-count {
-  background: rgba(255, 255, 255, 0.22);
-  padding: 1px 9px;
-  border-radius: var(--radius-pill);
-  font-size: 11px;
-  font-weight: 600;
-}
-
-.compare-selected {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 10px;
-}
-
-.compare-tag {
-  background: var(--accent-violet-soft);
-  border: 1px solid var(--glass-border-subtle);
-  color: var(--accent-violet);
-  padding: 3px 10px;
-  border-radius: var(--radius-pill);
-  font-size: 11.5px;
-  font-weight: 600;
-}
-
-.compare-hint {
-  margin-top: 10px;
-  text-align: center;
-  color: var(--text-secondary);
-  font-size: 12px;
-  padding: 7px 10px;
-  background: var(--glass-bg-subtle);
-  border: 1px solid var(--glass-border-subtle);
-  border-radius: var(--radius-sm);
 }
 
 /* 头部 */
@@ -710,23 +585,7 @@ export default {
 .btn-primary:hover:not(:disabled) { background: var(--accent-navy-hover); color: var(--text-inverse); }
 
 /* 估值更新提示 */
-.estimate-update-hint {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 6px 12px;
-  background: var(--down-bg);
-  border: 1px solid var(--down-border);
-  border-radius: var(--radius-pill);
-  margin-bottom: 10px;
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--down-color);
-  font-variant-numeric: tabular-nums;
-}
-
-.hint-icon { font-size: 12px; }
-.hint-auto { color: var(--text-tertiary); }
+.estimate-update-hint { margin-top: auto; padding-top: 10px; border-top: 1px solid var(--border-subtle); color: var(--text-tertiary); font-size: 12px; text-align: center; font-variant-numeric: tabular-nums; }
 
 /* 状态 */
 .loading-state, .empty-state {

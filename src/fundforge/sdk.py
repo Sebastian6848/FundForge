@@ -6,7 +6,9 @@ from datetime import date
 from sqlalchemy.orm import Session
 
 from fundforge.analytics import account
+from fundforge.analytics.comparison import peer_group
 from fundforge.analytics.risk import calculate_risk_metrics, disclosures, relative, reports
+from fundforge.application.comparison import compare_peers
 from fundforge.backtesting.service import run_backtest
 from fundforge.core.fund_codes import normalize_fund_code
 from fundforge.data.cache.snapshots import read_snapshot
@@ -181,14 +183,19 @@ class FundForge:
         with self.sessions() as db:
             return read_snapshot(db, normalize_fund_code(fund_code), snapshot_id)
 
+    compare_peers = staticmethod(compare_peers)
+
     def compare(self, fund_codes: Iterable[str], *, refresh: bool = False) -> dict:
         if isinstance(fund_codes, str):
             raise TypeError('Pass a sequence of fund codes')
         with self.sessions() as db:
-            return {
+            details = {
                 code: self.data.compare_data(db, code, refresh)
                 for code in dict.fromkeys(map(normalize_fund_code, fund_codes))
             }
+        if len(details) > 1:
+            peer_group((item.get("basic_info") or {}).get("fund_type") for item in details.values())
+        return details
 
     def backtest(
         self,

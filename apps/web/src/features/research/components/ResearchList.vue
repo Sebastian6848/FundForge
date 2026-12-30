@@ -2,13 +2,17 @@
 import { computed, ref, shallowRef, watch } from 'vue'
 import SegmentedControl from '../../../shared/components/SegmentedControl.vue'
 import { useRoute, useRouter } from 'vue-router'
+import { useWorkspace } from '../../../app/workspace'
+import FundComparison from '../../comparison/components/FundComparison.vue'
 import { fundAPI } from '../../funds/api'
 import { stockOverview } from '../../stocks/api'
 
 const props = defineProps({ kind: { type: String, required: true } })
 const stock = computed(() => props.kind === 'stock')
+const workspace = useWorkspace()
 const route = useRoute()
 const router = useRouter()
+const comparing = computed(() => !stock.value && route.query.tab === 'compare')
 const modes = [{ value: 'cap', label: '大市值' }, { value: 'gain', label: '涨幅榜' }]
 const categories = { gp: '股票型', hh: '混合型', zs: '指数型', zq: '债券型', qdii: 'QDII', fof: 'FOF' }
 const periods = { '1m': '近一月', '3m': '近三月', '6m': '近半年', '1y': '近一年', '3y': '近三年' }
@@ -26,6 +30,9 @@ function goTo(n) {
   rankings.value?.scrollIntoView({ block: 'start' })
 }
 const category = ref('gp')
+watch(comparing, active => {
+  if (active && workspace.compareFunds.length) category.value = workspace.compareFunds[0].category
+}, { immediate: true })
 const period = ref('1m')
 const refresh = ref(0)
 const board = shallowRef(null)
@@ -93,7 +100,15 @@ function percent(value) {
 </script>
 
 <template>
-  <section ref="rankings" class="ui-card rankings">
+  <nav v-if="!stock" class="fund-tabs" aria-label="基金研究分区">
+    <button :aria-pressed="!comparing" @click="router.replace('/fund')">收益排行</button>
+    <button :aria-pressed="comparing" @click="router.replace('/fund?tab=compare')">
+      基金对比{{ workspace.compareFunds.length ? ' · ' + workspace.compareFunds.length : '' }}
+    </button>
+  </nav>
+  <FundComparison v-if="comparing" v-model:category="category" :categories="categories"
+    :rows="rows" :pending="pending" :failed="failed" :ranking-period="periods[period]" @retry="refresh++" />
+  <section v-else ref="rankings" class="ui-card rankings">
     <header>
       <div>
         <h2>{{ stock ? 'A 股速览' : '基金收益排行' }}</h2>
@@ -162,6 +177,9 @@ function percent(value) {
 </template>
 
 <style scoped>
+.fund-tabs { display: flex; gap: 24px; margin-bottom: 16px; border-bottom: 1px solid var(--border-default); }
+.fund-tabs button { background: transparent; border: none; cursor: pointer; padding: 4px 2px 12px; color: var(--text-secondary); font-size: 15px; font-weight: 600; border-bottom: 2px solid transparent; }
+.fund-tabs button[aria-pressed=true] { color: var(--accent); border-color: currentColor; }
 .venues, footer { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 0 22px 14px; }
 .venues button { background: var(--bg-subtle); color: var(--text-secondary); border: 1px solid transparent; border-radius: 6px; padding: 7px 12px; cursor: pointer; font: inherit; font-size: 13px; }
 .venues button:hover, .venues button[aria-pressed=true] { color: var(--accent); border-color: currentColor; background: var(--bg-surface); }

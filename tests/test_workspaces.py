@@ -229,3 +229,93 @@ def test_pulse_missing_is_not_zero(workspace, monkeypatch):
     board = sdk.market_pulse()
     assert board["items"][-1]["up"] == 0 and board["items"][-1]["seal_rate"] is None
     assert board["events"] is None
+
+
+def test_peer_comparison_rejects_mixed_types_and_aligns_dates(workspace, monkeypatch):
+    sdk, client = workspace
+    labels = {"000001": "股票型", "000002": "债券型-混合二级"}
+    monkeypatch.setattr(gateway, "search", lambda code: [{"CODE": code, "TYPE": labels[code]}])
+    history = Mock()
+    monkeypatch.setattr(gateway, "nav_history", history)
+    url = "/api/fund/comparison?codes=000001,000002"
+    assert client.get(url).status_code == 400
+    labels.update({"000001": "指数型-股票", "000002": "指数型-固收"})
+    assert client.get(url).status_code == 400
+    labels["000002"] = ""
+    assert client.get(url).status_code == 400
+    labels["000002"] = "指数型-股票"
+    assert client.get(url + "&validate=1").json["category"] == "zs"
+    history.assert_not_called()
+
+    def nav(code, *args, **kwargs):
+        values = [1, 2, 3, 2.4, 5] if code == "000001" else [None, 1, 0.9, 1.2, None]
+        rows = [{"date": f"2026-01-0{i}", "net_worth": value} for i, value in enumerate(values, 1)]
+        return {"success": True, "data": rows}
+
+    history.side_effect = nav
+    report = client.get(url).json
+    assert report == sdk.compare_peers(list(labels))
+    assert report["dates"] == ["2026-01-02", "2026-01-03", "2026-01-04"]
+    assert report["series"][0]["gains"] == [0, 50, 20]
+    assert report["series"][0]["drawdown"] == -20
+    assert report["series"][1]["drawdowns"] == [0, -10, 0]
+    assert client.get(url + "&period=invalid").status_code == 400
+
+
+def test_peer_disclosures_require_same_period_and_known_weights(workspace, monkeypatch):
+    sdk, client = workspace
+    codes = ["000001", "000002", "000003"]
+    monkeypatch.setattr(gateway, "search", lambda code: [{"CODE": code, "TYPE": "股票型"}])
+
+    def detail(code):
+        i = codes.index(code)
+        return {"fees_pct": {"management": 1.2, "sales_service": 0, "custody": None},
+                "portfolio": {
+                    "report_date": "2026-06-30" if i < 2 else "2026-03-31",
+                    "industry_weights": [{"name": "金融业", "ratio": 8.2}],
+                    "allocation": {"net_assets_100m_cny": 3.5},
+                    "stock_codes": [{"code": "600000", "ratio": 8 - i},
+                                    {"code": "600001", "ratio": 2 + i},
+                                    {"code": code, "ratio": 1}],
+                }}
+
+    monkeypatch.setattr(gateway, "fetch_detail", detail)
+    url = "/api/fund/comparison?codes=" + ",".join(codes) + "&disclosures=1"
+    report = client.get(url).json
+    assert report == sdk.compare_peers(codes, disclosures=True)
+    first = report["profiles"][0]
+    assert first["assets"] == {"2026-06-30": 3.5}
+    assert first["industries"] == {"金融业": 8.2}
+    assert first["fees"] == {"management": 1.2, "sales_service": 0}
+    assert [p["weight"] for p in report["pairs"]] == [9, None, None]
+    assert len(report["pairs"][0]["shared"]) == 2
+
+    def partial(code):
+        data = detail(code)
+        if code == codes[1]:
+            data["portfolio"]["stock_codes"][0]["ratio_available"] = False
+        if code == codes[2]:
+            raise TimeoutError
+        return data
+
+    monkeypatch.setattr(gateway, "fetch_detail", partial)
+    report = client.get(url).json
+    assert report["pairs"][0]["weight"] is None
+    assert report["profiles"][2]["missing"]
+
+
+def test_peer_risk_and_top_ten():
+    from fundforge.analytics.comparison import compare_disclosures, disclosure, interval_risk
+
+    assert interval_risk([1, 2])["volatility"] is None
+    assert interval_risk([1] * 11) == {"volatility": 0, "downside": 0, "sharpe": None}
+    risk = interval_risk([1, 1.1] * 5 + [1])
+    assert risk["volatility"] == pytest.approx(151.53, abs=0.01)
+    assert risk["downside"] == pytest.approx(102.05, abs=0.01)
+    assert risk["sharpe"] == 0.74
+    rows = [{"code": str(i), "ratio": i} for i in range(11)]
+    pf = {"report_date": "2026-06-30", "stock_codes": rows}
+    a = disclosure("a", {"portfolio": pf})
+    b = disclosure("b", {"portfolio": dict(pf, stock_codes=rows[:1])})
+    assert len(a["stocks"]) == 10
+    assert compare_disclosures([a, b])["pairs"][0]["weight"] == 0
