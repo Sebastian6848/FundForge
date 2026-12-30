@@ -3,7 +3,8 @@ from zoneinfo import ZoneInfo
 
 import requests
 
-from fundforge.data.cleaning.series import number, series
+from fundforge.data.cleaning.funds import percent
+from fundforge.data.cleaning.series import number, quote_time, series
 from fundforge.data.providers.eastmoney.fund.funds import fetch_estimate, fund_api
 
 from .nav import eastmoney_nav
@@ -32,14 +33,7 @@ def fundgz(fund_code):
     return direct_estimate(raw) if raw and raw.get("fundcode", fund_code) == fund_code else None
 
 
-def ledger_estimate(code):
-    """The legacy JSONP feed may be unavailable. Keep NAV separate from estimates."""
-    try:
-        result = fundgz(code)
-        if result and (number(result.get("estimate_value")) or 0) > 0 and result.get("estimate_time"):
-            return result
-    except (ValueError, requests.RequestException):
-        result = None
+def _mobile_quote(code):
     try:
         response = requests.get(
             "https://fundmobapi.eastmoney.com/FundMNewApi/FundMNFInfo",
@@ -51,23 +45,71 @@ def ledger_estimate(code):
         for item in response.json().get("Datas") or []:
             if item.get("FCODE") == code and (item.get("NAV") or item.get("GSZ")):
                 # Income products can put earnings per 10,000 units in NAV.
-                if "货币" in (item.get("SHORTNAME") or "") or item.get("NAVCHGRT") == "--":
-                    return None
+                if "货币" in (item.get("SHORTNAME") or "") or (
+                    item.get("NAVCHGRT") == "--" and not quote_time(item.get("GZTIME"))
+                ):
+                    return {"income": True}
                 return {
                     "name": item.get("SHORTNAME"),
                     "net_worth": item.get("NAV"),
                     "net_worth_date": item.get("PDATE"),
+                    "nav_change": percent(item.get("NAVCHGRT")),
                     "estimate_value": item.get("GSZ"),
                     "estimate_change": item.get("GSZZL"),
                     "estimate_time": item.get("GZTIME"),
                 }
     except (ValueError, requests.RequestException):
         pass
-    if result and (number(result.get("net_worth")) or 0) > 0:
-        return result
+
+
+def ledger_estimate(code):
+    """Check published NAV even when JSONP still carries an intraday estimate."""
     today = datetime.now(ZoneInfo("Asia/Shanghai")).date()
-    rows = eastmoney_nav(code, (today - timedelta(days=30)).isoformat(), today.isoformat())
-    valid = [r for r in rows if (number(r["nav"]) or 0) > 0 and r["date"] <= today.isoformat()]
+    mobile = _mobile_quote(code) or {}
+    if mobile.get("income"):
+        return mobile
+    result = dict(mobile)
+    if (
+        mobile.get("net_worth_date") == today.isoformat()
+        and mobile.get("nav_change") is not None
+        and (number(mobile.get("net_worth")) or 0) > 0
+    ):
+        return mobile
+    try:
+        direct = fundgz(code) or {}
+    except (ValueError, requests.RequestException):
+        direct = {}
+    for value, stamp, change in (
+        ("net_worth", "net_worth_date", "nav_change"),
+        ("estimate_value", "estimate_time", "estimate_change"),
+    ):
+        incoming = quote_time(direct.get(stamp))
+        current = quote_time(result.get(stamp))
+        if incoming and incoming == current and value == "estimate_value" and percent(result.get(change)) is None:
+            result[change] = direct.get(change)
+        if incoming and (number(direct.get(value)) or 0) > 0 and (
+            not current or incoming > current or (number(result.get(value)) or 0) <= 0
+        ):
+            result.update({key: direct.get(key) for key in (value, stamp, change)})
+            result["name"] = direct.get("name") or result.get("name")
+
+    if (number(result.get("net_worth")) or 0) > 0 and result.get("nav_change") is not None:
+        return result
+    try:
+        rows = eastmoney_nav(code, (today - timedelta(days=30)).isoformat(), today.isoformat())
+    except (ValueError, requests.RequestException):
+        rows = []
+    valid = sorted(
+        (r for r in rows if (number(r["nav"]) or 0) > 0 and r["date"] <= today.isoformat()),
+        key=lambda row: row["date"],
+    )
     if valid:
-        latest = max(valid, key=lambda r: r["date"])
-        return {"net_worth": latest["nav"], "net_worth_date": latest["date"]}
+        latest = valid[-1]
+        if latest["date"] >= (quote_time(result.get("net_worth_date")) or "")[:10]:
+            result.update(net_worth=latest["nav"], net_worth_date=latest["date"],
+                          nav_change=percent(latest.get("dailyReturn")))
+        if result.get("nav_change") is None:
+            previous = next((r for r in reversed(valid) if r["date"] < result["net_worth_date"]), None)
+            if previous and (number(result.get("net_worth")) or 0) > 0:
+                result["nav_change"] = (number(result["net_worth"]) / number(previous["nav"]) - 1) * 100
+    return result or None

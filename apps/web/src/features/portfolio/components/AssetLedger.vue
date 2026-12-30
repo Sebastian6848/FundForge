@@ -80,10 +80,10 @@ let request
 let index
 let editingBook
 let original
-const hasStocks = computed(() => book.value?.positions.some(row => row.kind === 'stock'))
+const hasQuotes = computed(() => book.value?.positions.some(row => row.kind !== 'cash'))
 const polling = ref(false)
 const delayed = ref(false)
-const canPoll = computed(() => hasStocks.value && !loading.value && !saving.value && !polling.value && !error.value)
+const canPoll = computed(() => hasQuotes.value && !loading.value && !saving.value && !polling.value && !error.value)
 function poll() {
   if (!document.hidden && canPoll.value) refresh(true)
 }
@@ -255,20 +255,30 @@ function remove(i) {
           <p v-if="!rows.length">点击「添加资产」录入第一笔持仓。</p>
           <template v-else-if="!penetrate">
             <div class="scroll"><table>
-              <thead><tr><th>资产 / 代码</th><th>数量或余额</th><th>单位成本</th><th>单价</th><th v-if="hasStocks">A 股日涨跌幅</th><th>市值（元）</th><th>持仓盈亏</th><th>占比</th><th>操作</th></tr></thead>
+              <thead><tr><th>资产 / 代码</th><th>市值（元）</th><th v-if="hasQuotes">日涨跌幅</th><th>持仓盈亏</th><th>占比</th><th>单价 / 更新时间</th><th>数量或余额</th><th>单位成本</th><th>操作</th></tr></thead>
               <tbody><tr v-for="(row, i) in rows" :key="i">
                 <th><RouterLink v-if="row.code" :to="'/' + row.kind + '/' + row.code">{{ row.name }}</RouterLink><span v-else>{{ row.name }}</span>
                   <small>{{ kinds[row.kind] }} {{ row.code }}</small></th>
-                <td>{{ row.code ? formatUnits(row.units) : fmt(row.units) }}</td><td>{{ row.code ? formatPrice(row.cost) : '—' }}</td>
-                <td>{{ row.code ? formatPrice(row.price) : '—' }}<span v-if="row.stamp" class="stamp">（{{ formatStamp(row.stamp) }}）</span><span v-else-if="row.source === '成本代替'" class="stamp">（按成本暂计）</span></td>
-                <td v-if="hasStocks" :class="{ up: row.change_pct > 0, down: row.change_pct < 0 }">
-                  {{ row.change_pct == null ? '—' : (row.change_pct > 0 ? '+' : '') + row.change_pct.toFixed(2) + '%' }}
+                <td class="market-value">{{ fmt(row.value) }}</td>
+                <td v-if="hasQuotes">
+                  <span v-if="row.estimated" class="estimate-label">估</span>
+                  <span v-if="row.change_pct != null" class="change" :class="{ up: row.change_pct > 0, down: row.change_pct < 0 }">
+                    {{ row.change_pct > 0 ? '+' : '' }}{{ row.change_pct.toFixed(2) }}%
+                  </span>
+                  <span v-else>{{ loading && row.code ? '更新中…' : row.kind === 'fund' ? '待更新' : '—' }}</span>
                 </td>
-                <td>{{ fmt(row.value) }}</td><td :class="{ up: row.profit > 0, down: row.profit < 0 }">{{ fmt(row.profit) }}</td>
-                <td>{{ share(row.value) }}</td><td><button v-if="row.kind === 'fund'" class="link" @click="switchTab('funds')">估值与交易</button> <button class="link" @click="edit(false, i)">编辑</button> <button class="link" @click="remove(i)">移除</button></td>
+                <td :class="{ up: row.profit > 0, down: row.profit < 0 }">{{ fmt(row.profit) }}</td>
+                <td>{{ share(row.value) }}</td>
+                <td>{{ row.code ? formatPrice(row.price) : '—' }}
+                  <small v-if="row.stamp">{{ formatStamp(row.stamp) }}</small>
+                  <small v-else-if="row.source === '成本代替'">按成本暂计</small>
+                </td>
+                <td>{{ row.code ? formatUnits(row.units) : fmt(row.units) }}</td>
+                <td>{{ row.code ? formatPrice(row.cost) : '—' }}</td>
+                <td><button v-if="row.kind === 'fund'" class="link" @click="switchTab('funds')">估值与交易</button> <button class="link" @click="edit(false, i)">编辑</button> <button class="link" @click="remove(i)">移除</button></td>
               </tr></tbody>
             </table></div>
-            <p><span v-if="hasStocks">页面可见时每分钟刷新估值。A 股涨跌幅相对昨收。</span>货币基金请按余额录入活期现金。其他基金优先采用晚于已公布净值日期的盘中估算。行情可能延迟，盈亏按录入成本计算。</p>
+            <p><span v-if="hasQuotes">页面可见时每分钟刷新。A 股相对昨收，基金仅显示当前交易日涨跌幅，公布前标“估”。待更新时市值暂按最近净值或成本计算。</span>货币基金请按余额录入活期现金。行情可能延迟，盈亏按录入成本计算。</p>
           </template>
           <p v-else-if="loading">正在读取估值和基金披露…</p>
           <ExposureView v-else-if="report" :report="report" />
@@ -308,7 +318,20 @@ th, td { padding: 10px; text-align: right; border-bottom: 1px solid var(--border
 th:first-child { text-align: left; position: sticky; left: 0; min-width: 112px; background: var(--bg-surface); max-width: 38vw; white-space: normal; overflow-wrap: anywhere; }
 thead th, thead th:first-child { background: var(--bg-subtle); color: var(--text-secondary); font-size: 12px; }
 a { color: inherit; text-decoration: none; }
-.stamp { font-size: 12px; color: var(--text-secondary); }
+tbody tr:hover > * { background: var(--bg-hover); }
+tbody td { color: var(--text-secondary); }
+.market-value { color: var(--text-primary); font-weight: 750; font-size: 17px; }
+.change { display: inline-block; min-width: 76px; padding: 3px 8px; border-radius: 6px; text-align: center; font-size: 15px; font-weight: 700; background: var(--bg-muted); }
+.estimate-label { font-size: 11px; margin-right: 4px; color: var(--text-secondary); }
+.change.up { background: var(--up-soft); }
+.change.down { background: var(--down-soft); }
+tbody small { color: var(--text-tertiary); }
+@media(max-width: 650px) {
+  th, td { padding: 9px 5px; }
+  th:first-child { max-width: 31vw; min-width: 88px; }
+  .market-value { font-size: 15px; }
+  .change { min-width: 66px; font-size: 13px; padding-inline: 4px; }
+}
 a:hover, small b { color: var(--accent); }
 small { display: block; font-size: 12px; font-weight: 400; }
 .up, [role=alert] { color: var(--up); }

@@ -10,6 +10,7 @@ from apps.api import dependencies
 from apps.api.main import create_app
 from fundforge import FundForge
 from fundforge.core.errors import ServiceError
+from fundforge.data.funds import estimates as fund_quotes
 from fundforge.data.gateway import gateway
 from fundforge.data.providers.eastmoney.fund import estimates
 from fundforge.data.providers.eastmoney.market_data import pulse
@@ -18,6 +19,7 @@ from fundforge.infrastructure.database.models import Base
 
 @pytest.fixture
 def workspace(tmp_path, monkeypatch):
+    monkeypatch.setattr(fund_quotes, "sina_estimate", lambda code: None)
     engine = create_engine(f"sqlite:///{tmp_path / 'local.db'}")
     Base.metadata.create_all(engine)
     sessions = sessionmaker(bind=engine)
@@ -66,6 +68,7 @@ def test_stock_revaluation(workspace, monkeypatch):
 
 
 def test_ledger_exposure(workspace, monkeypatch):
+    monkeypatch.setattr(gateway, "fund_session", lambda: "2026-04-02")
     sdk, client = workspace
     fund = {"kind": "fund", "code": "110022", "units": 100, "cost": 1, "name": "基金"}
     stock = {"kind": "stock", "code": "600519", "units": 2, "cost": 20, "name": "股票"}
@@ -78,6 +81,7 @@ def test_ledger_exposure(workspace, monkeypatch):
         "fund_estimate",
         lambda code: {
             "estimate_value": "2",
+            "nav_change": "-0.9",
             "estimate_time": "2026-04-02 13:00",
             "net_worth": 1.5,
             "net_worth_date": "2026-04-01" if code == "110022" else "2026-04-02",
@@ -94,7 +98,11 @@ def test_ledger_exposure(workspace, monkeypatch):
     )
     result = sdk.analyze_ledger(1, True)
     assert result == client.get("/api/ledgers/1?penetrate=1").json
+    assert result["positions"][1]["change_pct"] == pytest.approx(100 / 3)
+    assert result["positions"][2]["change_pct"] == -0.9
     assert result["total"] == 400 and result["profit"] == 160
+    assert result["reported_equity_pct"] == 21.25
+    assert result["concentration"]["hhi"] == pytest.approx(.125**2 + .5**2 + .375**2)
     assert len(result["exposure"]) == 1
     assert result["exposure"][0]["value"] == 85
     assert [p["value"] for p in result["exposure"][0]["parts"]] == [50, 20, 15]
@@ -102,10 +110,63 @@ def test_ledger_exposure(workspace, monkeypatch):
         monkeypatch.setattr(gateway, target, Mock(side_effect=ConnectionError))
     failed = sdk.analyze_ledger(1, True)
     assert failed["total"] == 240 and failed["positions"][1]["reported"] == 0
+    assert failed["concentration"] is None
+    assert failed["valuation_quality"]["cost_fallback_count"] == 3
     assert all(r["source"] == "成本代替" for r in failed["positions"])
+    assert all(r.get("change_pct") is None for r in failed["positions"])
+
+
+def test_ledger_fund_published_change_replaces_estimate(workspace, monkeypatch):
+    monkeypatch.setattr(gateway, "fund_session", lambda: "2026-01-05")
+    sdk, _ = workspace
+    sdk.save_ledger("示例", [{"kind": "fund", "code": "110022", "units": 100, "cost": 1, "name": "基金"}])
+    quote = {
+        "estimate_value": "1.9",
+        "estimate_change": "-5",
+        "estimate_time": "2026-01-05 14:00",
+        "net_worth": "2",
+        "net_worth_date": "2026-01-02",
+    }
+    monkeypatch.setattr(estimates, "fundgz", lambda code: quote)
+    response = Mock()
+    item = {"FCODE": "110022", "PDATE": "2026-01-02", "NAV": "2", "NAVCHGRT": "0"}
+    response.json.return_value = {"Datas": [item]}
+    monkeypatch.setattr(estimates.requests, "get", lambda *a, **kw: response)
+    before = sdk.analyze_ledger(1)["positions"][0]
+    assert before["value"] == 190 and before["change_pct"] == pytest.approx(-5)
+    item.update(PDATE="2026-01-05")
+    after = sdk.analyze_ledger(1)["positions"][0]
+    assert after["value"] == 200 and after["change_pct"] == 0
+    item.pop("NAVCHGRT")
+    monkeypatch.setattr(estimates, "eastmoney_nav", lambda *args: [])
+    assert sdk.analyze_ledger(1)["positions"][0]["change_pct"] == -5
+    quote.update(estimate_time="2026-01-02 14:00")
+    assert sdk.analyze_ledger(1)["positions"][0]["change_pct"] is None
+
+
+def test_ledger_current_session_only(workspace, monkeypatch):
+    sdk, _ = workspace
+    sdk.save_ledger("示例", [{"kind": "fund", "code": "110022", "units": 100, "cost": 1, "name": "基金"}])
+    session = gateway.fund_session()
+    old = {
+        "net_worth": 2, "net_worth_date": "2025-01-02", "nav_change": 3,
+        "estimate_time": "2025-01-03 14:00", "estimate_value": 2.1, "estimate_change": 5,
+    }
+    monkeypatch.setattr(fund_quotes, "ledger_estimate", lambda code: old.copy())
+    monkeypatch.setattr(fund_quotes, "sina_estimate", Mock(side_effect=TimeoutError))
+    stale = sdk.analyze_ledger(1)["positions"][0]
+    assert stale["change_pct"] is None and stale["price"] == 2
+    current = dict(old, estimate_time=session + " 11:30", estimate_value=2.04, estimate_change=2)
+    monkeypatch.setattr(fund_quotes, "sina_estimate", lambda code: current)
+    row = sdk.analyze_ledger(1)["positions"][0]
+    assert row["estimated"] and row["change_pct"] == 2 and row["value"] == 204
+    old.update(net_worth_date=session, nav_change=0)
+    row = sdk.analyze_ledger(1)["positions"][0]
+    assert not row.get("estimated") and row["change_pct"] == 0 and row["price"] == 2
 
 
 def test_mobile_estimate_identity_and_income(monkeypatch):
+    monkeypatch.setattr(fund_quotes, "sina_estimate", lambda code: None)
     monkeypatch.setattr(estimates, "fundgz", lambda code: None)
     monkeypatch.setattr(estimates, "eastmoney_nav", lambda *args: [])
     item = {"FCODE": "110022", "PDATE": "2026-01-05", "NAV": "2", "NAVCHGRT": "1.2", "GSZ": "2.1"}
@@ -113,8 +174,13 @@ def test_mobile_estimate_identity_and_income(monkeypatch):
     response.json.return_value = {"Datas": [item]}
     monkeypatch.setattr(estimates.requests, "get", lambda *a, **kw: response)
     assert gateway.fund_estimate("110022")["net_worth"] == "2"
+    assert gateway.fund_estimate("110022")["nav_change"] == 1.2
     assert not gateway.fund_estimate("000001")
     item.update(NAVCHGRT="--")
+    assert not gateway.fund_estimate("110022")
+    item.update(GZTIME="2026-01-06 14:00", GSZZL="5.00%")
+    assert gateway.fund_estimate("110022")["estimate_change"] == "5.00%"
+    item.update(SHORTNAME="货币基金")
     assert not gateway.fund_estimate("110022")
 
 
