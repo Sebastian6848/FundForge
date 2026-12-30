@@ -37,6 +37,8 @@ def _sell(
     signals: List[Dict[str, Any]],
     fee_rate: float,
     reason: str,
+    *,
+    lot_cost: float | None = None,
 ) -> bool:
     shares = min(float(shares or 0), state["shares"])
     if shares <= 0 or nav <= 0:
@@ -44,6 +46,8 @@ def _sell(
     gross = shares * nav
     fee = gross * fee_rate
     amount = gross - fee
+    cost = state["invested"] * (shares / state["shares"]) if lot_cost is None else lot_cost
+    state["invested"] = max(state["invested"] - cost, 0)
     state["shares"] -= shares
     state["cash"] += amount
     state["realized_cash"] += amount
@@ -67,7 +71,6 @@ def _append_trade(
     market_value = state["shares"] * nav
     total_asset = state["cash"] + market_value
     total_return = total_asset - state.get("initial_capital", 0)
-    return_rate = (total_return / state["invested"] * 100) if state["invested"] > 0 else 0
     trades.append(
         {
             "index": len(trades) + 1,
@@ -85,7 +88,6 @@ def _append_trade(
             "cash": round(state["cash"], 2),
             "total_asset": round(total_asset, 2),
             "return": round(total_return, 2),
-            "return_rate": round(return_rate, 2),
             "status": reason,
         }
     )

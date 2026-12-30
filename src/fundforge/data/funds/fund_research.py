@@ -4,7 +4,7 @@ import logging
 import re
 from concurrent.futures import ThreadPoolExecutor
 
-from fundforge.analytics.risk import calculate_risk_metrics
+from fundforge.analytics.risk import fund_risk
 from fundforge.core.fund_codes import normalize_fund_code
 from fundforge.data.cleaning.series import day, invalid, number, select, series
 from fundforge.data.funds import fund_rankings, public_funds
@@ -255,7 +255,13 @@ def _add_history(code, detail, status, ths_only, origins):
             if accumulated:
                 detail["accumulated_net_worth"] = accumulated
                 origins["accumulated_net_worth"] = "ths"
-        detail["risk_metrics"] = calculate_risk_metrics(points) or {}
+        dividends = {item["ex_date"]: item["cash_per_10"] / 10
+                     for item in detail.get("dividends") or []
+                     if item.get("ex_date") and isinstance(item.get("cash_per_10"), (int, float))}
+        for point in points:
+            if point["date"] in dividends:
+                point["cash_dividend"] = dividends[point["date"]]
+        detail["risk_metrics"] = fund_risk(points)
     detail["net_worth_trend"] = points
     sina = None
     if not is_money and not ths_only and not (detail.get("realtime_estimate") or {}).get("estimate_value"):

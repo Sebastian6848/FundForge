@@ -355,3 +355,22 @@ def test_sector_missing_values_and_limit(monkeypatch):
     assert _format_board({"changePercent": 0})["change_pct"] == "0%"
     assert overview._fmt_pct(None) is None
     assert overview._fmt_pct(0) == "+0.00%"
+
+
+def test_compare_recalculates_legacy_cache(sessions, monkeypatch):
+    from fundforge.infrastructure.database.models import FundRiskMetrics
+
+    points = sample('000001')['net_worth_trend']
+    points[15]['cash_dividend'] = .2
+    with sessions() as db:
+        db.add(FundTrend(fund_code='000001', net_worth_trend_json=json.dumps(points)))
+        db.add(FundRiskMetrics(fund_code='000001', sharpe_ratio_1y=999, max_drawdown_all=42))
+        db.commit()
+    monkeypatch.setattr(FundForge.data, 'fetch_detail', lambda code: None)
+    sdk = FundForge(sessions)
+    for refresh in (False, True):
+        report = sdk.compare(['000001'], refresh=refresh)['000001']
+        assert report['data_source'] == ('stale_cache' if refresh else 'cache')
+        assert report['risk_metrics']['max_drawdown_all'] == 0
+        assert report['risk_metrics']['sharpe_ratio_1y'] is None
+        assert report['risk_metrics']['methodology']['basis'] == 'reinvest'

@@ -4,7 +4,7 @@ from typing import Any, Dict, Iterable, List, Optional
 
 from fundforge.backtesting.accounting import _new_state, _snapshot
 from fundforge.backtesting.indicators import _moving_averages
-from fundforge.backtesting.metrics import _build_summary
+from fundforge.backtesting.metrics import _build_summary, strategy_metrics
 from fundforge.backtesting.strategies.allocation.buy_hold import _strategy_buy_hold
 from fundforge.backtesting.strategies.allocation.dynamic_balance import _strategy_dynamic_balance
 from fundforge.backtesting.strategies.allocation.rotation import _strategy_two_eight_rotation
@@ -113,25 +113,12 @@ def run_strategy_backtest(
         timeline.append(_snapshot(date, nav, state, trade_on_day))
 
     summary = _build_summary(points, timeline, trades, capital)
-    metrics = {
-        "holding_days": summary["holding_days"],
-        "max_cost": summary["max_cost"],
-        "cumulative_return": summary["total_return"],
-        "average_invested": summary["average_invested"],
-        "capital_return_rate": summary["return_rate"],
-        "annual_return_rate": summary["annual_return"],
-        "max_drawdown": summary["max_drawdown"],
-        "average_capital_usage": summary["capital_usage_rate"],
-        "buy_count": summary["buy_count"],
-        "sell_count": summary["sell_count"],
-    }
-
     return {
         "summary": summary,
         "timeline": timeline,
         "trades": trades,
         "signals": signals,
-        "metrics": metrics,
+        "metrics": strategy_metrics(summary),
         "strategy_config": {
             "strategy_type": strategy_type,
             "capital": round(capital, 2),

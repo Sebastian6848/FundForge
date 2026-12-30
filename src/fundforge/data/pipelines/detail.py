@@ -1,4 +1,4 @@
-from fundforge.analytics.risk import calculate_risk_metrics
+from fundforge.analytics.risk import fund_risk
 from fundforge.core.errors import ServiceError
 from fundforge.core.fund_codes import normalize_fund_code
 from fundforge.core.json import _json_dumps
@@ -23,12 +23,13 @@ def load_detail(db, fund_code: str, source: str = "") -> dict:
         cached = latest_report(db, code, mode) if mode in ("ths", "integrated") else None
         if cached:
             cached["_data_source"].update(used="cache", fallback=True)
+            cached["risk_metrics"] = fund_risk(cached.get("net_worth_trend"))
             return cached
         detail = None if mode == "ths" else _build_cached_response(db, code)
         if not detail:
             raise ServiceError({"error": "Fund not found"}, 404)
         detail["_data_source"] = {"mode": "cache", "used": "cache", "fallback": True}
-        detail["risk_metrics"] = calculate_risk_metrics(detail.get("net_worth_trend")) or {}
+        detail["risk_metrics"] = fund_risk(detail.get("net_worth_trend")) or {}
         tag_source = "cached_response"
     elif detail["_data_source"].get("used") in ("legacy", "ths", "eastmoney", "csrc"):
         _store_detail(db, code, detail)
@@ -89,7 +90,7 @@ def _store_detail(db, fund_code, fund_data):
     # 【数据一致性】同时更新风险指标，确保详情和对比数据统一
     net_worth_trend = fund_data.get("net_worth_trend", [])
     if net_worth_trend and len(net_worth_trend) >= 30:
-        risk_metrics = calculate_risk_metrics(net_worth_trend)
+        risk_metrics = fund_risk(net_worth_trend)
         if risk_metrics:
             _save_risk_metrics(db, fund_code, risk_metrics)
             # 将风险指标也附加到返回数据中

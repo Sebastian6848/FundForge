@@ -307,7 +307,8 @@
 
           <div class="trade-nav-derived" v-if="getTradeNav() > 0">
             <span>参考净值：¥{{ formatPrice(getTradeNav()) }}</span>
-            <span class="nav-date-hint" v-if="tradeForm.tradeDate === todayDate && !hasExactNavForDate(holdingModal.fund, todayDate)">⚠️ 当日净值未公布，交易将挂起</span>
+            <span class="nav-date-hint" v-if="tradeForm.tradeDate && tradeForm.tradeDate < todayDate && !getTradeNav()">该日无公布净值，请核对交易日</span>
+            <span class="nav-date-hint" v-else-if="tradeForm.tradeDate === todayDate && !hasExactNavForDate(holdingModal.fund, todayDate)">⚠️ 当日净值未公布，交易将挂起</span>
             <span class="nav-date-hint confirmed" v-else-if="tradeForm.tradeDate === todayDate && hasExactNavForDate(holdingModal.fund, todayDate)">✓ 当日净值已公布</span>
           </div>
 
@@ -463,7 +464,7 @@ import {
   hasExactNavForDate
 } from './realtime/quotes'
 
-const props = defineProps({ book: { type: Object, required: true }, saveBook: { type: Function, required: true } })
+const props = defineProps({ transactions: Array, write: Function, book: { type: Object, required: true }, saveBook: { type: Function, required: true } })
 const emit = defineEmits(['view-detail', 'add', 'refresh'])
 const prefix = 'ledger:' + props.book.id + ':'
 const storage = {
@@ -486,9 +487,14 @@ const rebalanceThreshold = ref(8)
 // 独立修改弹窗
 const showEditModal = ref(false)
 const editForm = ref({ fund: null, amount: '', profit: 0 })
-const commit = async (next, list = funds.value) => {
+const write = (action, entries, positions) => !disposed && props.write(props.book, action, entries, positions)
+watch(() => props.book.positions, rows => {
+  holdings.value = Object.fromEntries(rows.filter(p => p.kind === 'fund').map(p => [p.code, { share: p.units, cost: p.cost }]))
+}, { immediate: true })
+const commit = async (next, list = funds.value, action, entries) => {
   if (disposed) return false
   const positions = fundPositions(props.book, next, list)
+  if (action) return write(action, entries, positions)
   if (!await props.saveBook({ ...props.book, positions })) return false
   holdings.value = next
   return true
@@ -500,8 +506,8 @@ const {
   todayDate, holdingModal, tradeForm, pendingTxns, tradeRecords, tradeHistoryModal, showPending,
   getFundTradeRecords, getTradeStatusText, openTradeModal, openTradeHistory, closeTradeHistory,
   closeHoldingModal, getTradeNav, getTradeResultShares, canSubmitTrade, submitButtonText,
-  saveTrade, cancelPendingTxn, settlePendingTxnsIfReady, saveTradeRecords, settling
-} = useTrades(storage, funds, holdings, commit)
+  saveTrade, cancelPendingTxn, settlePendingTxnsIfReady, settling
+} = useTrades(props, funds, holdings, write)
 
 const metricBySort = (fund, key) => {
   if (key === 'todayProfitDesc' || key === 'todayProfitAsc') return getHoldingProfitToday(fund)
@@ -797,15 +803,17 @@ const startRefreshTimer = () => {
 }
 
 const { hasLegacy, exportData, importData, importLegacy } = useLedgerBackup({
-  funds, holdings, pendingTxns, tradeRecords, saveTradeRecords, fundOrder, portfolioGroups,
+  funds, holdings, pendingTxns, tradeRecords, fundOrder, portfolioGroups,
   fundGroupMap, commit, storage, refreshAll
 })
 
 onMounted(() => {
   // 加载本地数据
   const positions = props.book.positions.filter(p => p.kind === 'fund')
-  holdings.value = Object.fromEntries(positions.map(p => [p.code, { share: p.units, cost: p.cost }]))
   funds.value = positions.map(({ code, name }) => ({ code, name }))
+  for (const txn of pendingTxns.value) {
+    if (!funds.value.some(f => f.code === txn.fundCode)) funds.value.push({ code: txn.fundCode, name: txn.fundName })
+  }
   try {
     const cached = JSON.parse(storage.getItem('realtime_funds') || '[]')
     const byCode = new Map(cached.map(f => [f.code, f]))
@@ -817,15 +825,6 @@ onMounted(() => {
       refreshMs.value = savedMs
     }
 
-    const savedPending = JSON.parse(storage.getItem('realtime_pending_txns') || '[]')
-    if (Array.isArray(savedPending)) {
-      pendingTxns.value = savedPending
-    }
-
-    const savedTradeRecords = JSON.parse(storage.getItem('realtime_trade_records') || '[]')
-    if (Array.isArray(savedTradeRecords)) {
-      tradeRecords.value = savedTradeRecords
-    }
   } catch (e) {
     console.error('加载本地数据失败', e)
   }

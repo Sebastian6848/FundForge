@@ -1,21 +1,19 @@
 import { tradingDate } from '../../../../shared/dates.js'
-import { ref } from 'vue'
-import { getCurrentPrice, getFundNavByDate, hasExactNavForDate, isTradeDatePending } from './quotes.js'
+import { computed, ref } from 'vue'
+import { getFundNavByDate, hasExactNavForDate, isTradeDatePending } from './quotes.js'
 import { remainingShares, settleQueue } from './settlement.js'
 
-export function useTrades(storage, funds, holdings, commit) {
+export function useTrades(props, funds, holdings, write) {
   const todayDate = ref(tradingDate())
 
   // 持仓弹窗
   const holdingModal = ref({ open: false, fund: null })
   const tradeForm = ref({ type: 'buy', inputValue: '', tradeDate: todayDate.value })
-  const pendingTxns = ref([])   // 挂起交易列表
-  const tradeRecords = ref([])
+  const tradeRecords = computed(() => props.transactions.filter(t => t.kind === 'fund'))
+  const pendingTxns = computed(() => tradeRecords.value.filter(t => t.status === 'pending')
+    .map(t => ({ ...t, inputValue: t.type === 'buy' ? t.amount : t.share })))
   const tradeHistoryModal = ref({ open: false, fund: null })
   const showPending = ref(false)
-  const saveTradeRecords = () => {
-    storage.setItem('realtime_trade_records', JSON.stringify(tradeRecords.value))
-  }
 
   const buildTradeRecord = (fund, type, inputValue, nav, tradeDate, status = 'settled', txnId = '') => {
     const amount = type === 'buy' ? inputValue : inputValue * nav
@@ -36,44 +34,8 @@ export function useTrades(storage, funds, holdings, commit) {
     }
   }
 
-  const upsertTradeRecord = (record) => {
-    const idx = tradeRecords.value.findIndex(r => r.id === record.id || (record.txnId && r.txnId === record.txnId))
-    if (idx >= 0) {
-      const next = [...tradeRecords.value]
-      next[idx] = { ...next[idx], ...record }
-      tradeRecords.value = next
-    } else {
-      tradeRecords.value = [record, ...tradeRecords.value]
-    }
-    saveTradeRecords()
-  }
-
-  const removeTradeRecordByTxnId = (txnId) => {
-    tradeRecords.value = tradeRecords.value.filter(r => r.txnId !== txnId)
-    saveTradeRecords()
-  }
-
-  const getTradeStatusText = (status) => status === 'pending' ? '挂起' : '已更新'
-
-  const getLegacyPendingRecord = (txn, fund) => {
-    const nav = Number(txn.nav) || getFundNavByDate(fund, txn.tradeDate) || getCurrentPrice(fund)
-    return buildTradeRecord(fund, txn.type, Number(txn.inputValue) || 0, nav || 0, txn.tradeDate, 'pending', txn.id)
-  }
-
-  const getFundTradeRecords = (fund) => {
-    if (!fund?.code) return []
-    const records = tradeRecords.value.filter(r => r.fundCode === fund.code)
-    const recordedTxnIds = new Set(records.map(r => r.txnId).filter(Boolean))
-    const legacyPending = pendingTxns.value
-      .filter(txn => txn.fundCode === fund.code && !recordedTxnIds.has(txn.id))
-      .map(txn => getLegacyPendingRecord(txn, fund))
-    return [...records, ...legacyPending].sort((a, b) => {
-      const aTime = a.createdAt || a.tradeDate || ''
-      const bTime = b.createdAt || b.tradeDate || ''
-      return String(bTime).localeCompare(String(aTime))
-    })
-  }
-  // 持仓弹窗
+  const getTradeStatusText = status => ({ pending: '挂起', cancelled: '已撤单', settled: '已结算' })[status]
+  const getFundTradeRecords = fund => tradeRecords.value.filter(r => r.fundCode === fund?.code)
   const openHoldingModal = (fund) => {
     todayDate.value = tradingDate()
     holdingModal.value = { open: true, fund }
@@ -100,7 +62,8 @@ export function useTrades(storage, funds, holdings, commit) {
     const fund = holdingModal.value.fund
     if (!fund) return 0
     const date = tradeForm.value.tradeDate
-    if (!date) return 0
+    if (!date || date > tradingDate()) return 0
+    if (date !== tradingDate() && !hasExactNavForDate(fund, date)) return 0
     return getFundNavByDate(fund, date)
   }
 
@@ -138,105 +101,32 @@ export function useTrades(storage, funds, holdings, commit) {
     return pending ? `确认${base}并挂起` : `确认${base}`
   }
 
-  // 结算一笔交易（直接更新持仓）
-  const settleTrade = async (fund, type, inputValue, nav, tradeDate, txnId = '') => {
-    const newHoldings = { ...holdings.value }
-    const h = newHoldings[fund.code] || { share: 0, cost: 0, buy_date: '' }
-
-    if (type === 'buy') {
-      const tradeShares = inputValue / nav
-      const newTotalShares = h.share + tradeShares
-      const newAvgCost = h.share > 0
-        ? (h.share * h.cost + inputValue) / newTotalShares
-        : nav
-      newHoldings[fund.code] = {
-        share: newTotalShares,
-        cost: newAvgCost,
-      }
-    } else {
-      // 卖出：inputValue 是份额
-      const newTotalShares = remainingShares(h.share, inputValue)
-      if (newTotalShares < 0) return false
-      if (newTotalShares === 0) {
-        delete newHoldings[fund.code]
-      } else {
-        newHoldings[fund.code] = {
-          share: newTotalShares,
-          cost: h.cost,
-        }
-      }
-    }
-
-    if (!await commit(newHoldings)) return false
-
-    upsertTradeRecord(buildTradeRecord(fund, type, inputValue, nav, tradeDate, 'settled', txnId))
-    return true
-  }
-
-  // 生成唯一 ID
-  const genTxnId = () => {
-    return 'txn_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8)
-  }
-
-  // 保存加减仓交易
+  const genTxnId = () => 'txn_' + Date.now() + '_' + Math.random().toString(36).slice(2)
   const saveTrade = async () => {
     const fund = holdingModal.value.fund
     if (!fund || !canSubmitTrade()) return
-
-    const inputValue = parseFloat(tradeForm.value.inputValue)
-    const nav = getTradeNav()
-    const tradeDate = tradeForm.value.tradeDate
-    const type = tradeForm.value.type
-
-    // 判断是否挂起
-    if (isTradeDatePending(fund, tradeDate)) {
-      // 挂起交易
-      const txnId = genTxnId()
-      const txn = {
-        id: txnId,
-        fundCode: fund.code,
-        fundName: fund.name || fund.code,
-        type,
-        tradeDate,
-        inputValue,
-        nav,
-        createdAt: new Date().toISOString()
-      }
-      upsertTradeRecord(buildTradeRecord(fund, type, inputValue, nav, tradeDate, 'pending', txnId))
-      pendingTxns.value.push(txn)
-      storage.setItem('realtime_pending_txns', JSON.stringify(pendingTxns.value))
-      closeHoldingModal()
-      return
-    }
-
-    // 不挂起，直接结算
-    if (await settleTrade(fund, type, inputValue, nav, tradeDate)) closeHoldingModal()
+    const { type, tradeDate, inputValue } = tradeForm.value
+    const status = isTradeDatePending(fund, tradeDate) ? 'pending' : 'settled'
+    const entry = buildTradeRecord(fund, type, Number(inputValue), getTradeNav(), tradeDate, status)
+    if (await write('record', [entry])) closeHoldingModal()
   }
-
-  // 取消挂起交易
-  const cancelPendingTxn = (txnId) => {
-    if (settling.value === txnId) return
-    pendingTxns.value = pendingTxns.value.filter(t => t.id !== txnId)
-    storage.setItem('realtime_pending_txns', JSON.stringify(pendingTxns.value))
-    removeTradeRecordByTxnId(txnId)
-  }
-
   const settling = ref(null)
+  const cancelPendingTxn = id => settling.value !== id && write('cancel', [{ id }])
   const settlePendingTxnsIfReady = () => settleQueue(
-    pendingTxns, settling,
+    ref([...pendingTxns.value].reverse()), settling,
     txn => {
+      if (!pendingTxns.value.some(t => t.id === txn.id)) return false
       const fund = funds.value.find(f => f.code === txn.fundCode)
       if (!fund || !hasExactNavForDate(fund, txn.tradeDate)) return false
       const nav = getFundNavByDate(fund, txn.tradeDate)
-      return nav > 0 && settleTrade(fund, txn.type, txn.inputValue, nav, txn.tradeDate, txn.id)
-    },
-    () => storage.setItem('realtime_pending_txns', JSON.stringify(pendingTxns.value))
+      return nav > 0 && write('settle', [{ id: txn.id, tradeDate: txn.tradeDate, nav }])
+    }, () => {}
   )
 
   return {
     todayDate, holdingModal, tradeForm, pendingTxns, tradeRecords, tradeHistoryModal, showPending,
     getFundTradeRecords, getTradeStatusText, openTradeModal, openTradeHistory, closeTradeHistory,
     closeHoldingModal, getTradeNav, getTradeResultShares, canSubmitTrade, submitButtonText,
-    saveTrade, cancelPendingTxn, settlePendingTxnsIfReady, saveTradeRecords, settling
+    saveTrade, cancelPendingTxn, settlePendingTxnsIfReady, settling
   }
 }

@@ -1,8 +1,9 @@
+import { legacyEntries } from '../account/migration.js'
 import { tradingDate } from '../../../../shared/dates.js'
 import { restoreHoldings } from '../../positions.js'
 
 export function useLedgerBackup({
-  funds, holdings, pendingTxns, tradeRecords, saveTradeRecords, fundOrder, portfolioGroups,
+  funds, holdings, pendingTxns, tradeRecords, fundOrder, portfolioGroups,
   fundGroupMap, commit, storage, refreshAll
 }) {
   const hasLegacy = !!(localStorage.getItem('realtime_holdings') || localStorage.getItem('realtime_trade_records'))
@@ -39,10 +40,8 @@ export function useLedgerBackup({
       const list = [...funds.value]
       for (const f of old) if (!list.some(item => item.code === f.code)) list.push(f)
       for (const code of additions) if (!list.some(item => item.code === code)) list.push({ code, name: code })
-      if (additions.length && !await commit({ ...restored, ...holdings.value }, list)) return
+      if (!await commit({ ...restored, ...holdings.value }, list, 'merge', records)) return
       funds.value = list
-      tradeRecords.value.push(...records)
-      saveTradeRecords()
       storage.setItem('realtime_funds', JSON.stringify(list))
       refreshAll()
     } catch (e) { alert('导入失败，' + e.message) }
@@ -57,19 +56,11 @@ export function useLedgerBackup({
       if (!Array.isArray(parsed.funds) || !parsed.holdings) throw new Error('备份缺少基金或持仓')
       const next = restoreHoldings(parsed)
       if (Object.keys(next).some(code => !parsed.funds.some(f => f.code === code))) throw new Error('备份缺少持仓对应的基金')
-      if (!confirm('用备份替换当前账本的全部基金持仓和浏览器交易数据？')) return
-      if (!await commit(next, parsed.funds)) return
+      if (!confirm('用备份替换当前账本的全部基金持仓和数据库基金流水？')) return
+      if (!await commit(next, parsed.funds, 'restore', legacyEntries(parsed.tradeRecords, parsed.pendingTxns))) return
       if (Array.isArray(parsed.funds)) {
         funds.value = parsed.funds
         storage.setItem('realtime_funds', JSON.stringify(parsed.funds))
-      }
-      if (Array.isArray(parsed.pendingTxns)) {
-        pendingTxns.value = parsed.pendingTxns
-        storage.setItem('realtime_pending_txns', JSON.stringify(parsed.pendingTxns))
-      }
-      if (Array.isArray(parsed.tradeRecords)) {
-        tradeRecords.value = parsed.tradeRecords
-        storage.setItem('realtime_trade_records', JSON.stringify(parsed.tradeRecords))
       }
       if (Array.isArray(parsed.fundOrder)) {
         fundOrder.value = parsed.fundOrder

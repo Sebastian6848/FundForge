@@ -3,6 +3,8 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { ledgerAPI } from '../api'
 import { useRoute, useRouter } from 'vue-router'
 import { useWorkspace } from '../../../app/workspace'
+import { migrateJournal } from './account/migration'
+import AccountView from './account/AccountView.vue'
 import FundRealtime from './FundRealtime.vue'
 import ExposureView from './exposure/ExposureView.vue'
 import { formatPrice, formatUnits, formatStamp } from '../positions'
@@ -12,8 +14,45 @@ const route = useRoute()
 const router = useRouter()
 const workspace = useWorkspace()
 const showFunds = computed(() => route.query.tab === 'funds')
+const showAccount = computed(() => route.query.tab === 'account')
+const transactions = ref(null)
+const journalError = ref('')
+const failures = new Map()
+let loadId = 0
+async function readJournal(next) {
+  const id = ++loadId
+  transactions.value = null
+  journalError.value = failures.get(next?.id) || ''
+  if (!next || journalError.value) return
+  try {
+    const { data } = await ledgerAPI.transactions(next.id)
+    if (id !== loadId) return
+    if (data.book.revision !== next.revision) journalError.value = '账本已变化，请重新加载'
+    else transactions.value = data.transactions
+  } catch (err) {
+    if (id === loadId) journalError.value = message(err)
+  }
+}
+async function writeJournal(target, action, entries, positions) {
+  if (saving.value || target !== book.value || !transactions.value) return false
+  saving.value = true
+  try {
+    const { data } = await ledgerAPI.write(target.id, { revision: target.revision, action, entries, positions })
+    books.value = books.value.map(b => b.id === target.id ? data.book : b)
+    book.value = data.book
+    transactions.value = data.transactions
+    report.value = null
+    refresh()
+    return true
+  } catch (err) {
+    error.value = message(err)
+    return false
+  } finally {
+    saving.value = false
+  }
+}
 function switchTab(tab) {
-  router.replace({ name: 'assets', query: tab === 'funds' ? { tab } : {} })
+  router.replace({ name: 'assets', query: ['funds', 'account'].includes(tab) ? { tab } : {} })
   const next = tab === 'exposure'
   if (next !== penetrate.value) {
     penetrate.value = next
@@ -68,18 +107,31 @@ async function load() {
   request?.abort()
   loading.value = true
   try {
-    books.value = (await ledgerAPI.list()).data.items
+    saving.value = true
+    const list = (await ledgerAPI.list()).data.items
+    failures.clear()
+    for (const [i, item] of list.entries()) {
+      try {
+        list[i] = await migrateJournal(localStorage, item, ledgerAPI.write)
+      } catch (err) {
+        failures.set(item.id, '旧流水迁移未完成，已保留本地记录。' + (err.response?.data?.error || err.message))
+      }
+    }
+    books.value = list
     reload.value++
     select(books.value.find(b => b.id === book.value?.id) || books.value[0])
   } catch (err) {
     error.value = message(err)
     loading.value = false
+  } finally {
+    saving.value = false
   }
 }
 
 function select(next) {
   report.value = null
   book.value = next
+  readJournal(next)
   penetrate.value = false
   refresh()
 }
@@ -190,11 +242,15 @@ function remove(i) {
       <p v-if="report?.positions.some(r => r.source === '成本代替')" role="alert">部分报价缺失，合计及穿透金额含成本代替值。</p>
       <div class="ui-card detail">
         <header>
-          <button :aria-pressed="!showFunds && !penetrate" @click="switchTab('detail')">资产明细</button>
+          <button :aria-pressed="!showFunds && !showAccount && !penetrate" @click="switchTab('detail')">资产明细</button>
+          <button :aria-pressed="showAccount" @click="switchTab('account')">流水与收益</button>
           <button :aria-pressed="showFunds" @click="switchTab('funds')">基金估值与交易</button>
-          <button :aria-pressed="!showFunds && penetrate" @click="switchTab('exposure')">资产穿透</button>
+          <button :aria-pressed="!showFunds && !showAccount && penetrate" @click="switchTab('exposure')">资产穿透</button>
         </header>
-        <FundRealtime v-if="showFunds" :key="[book.id, reload].join('-')" :book="book" :save-book="save" @add="edit(false)" @refresh="refresh()" @view-detail="workspace.openFund" />
+        <p v-if="journalError" role="alert">{{ journalError }} <button class="link" @click="load">重新加载</button></p>
+        <p v-if="(showFunds || showAccount) && !transactions">{{ journalError ? '流水暂不可用' : '正在读取交易流水…' }}</p>
+        <AccountView v-else-if="showAccount" :key="book.id" :book="book" :transactions="transactions" :write="writeJournal" />
+        <FundRealtime v-else-if="showFunds" :transactions="transactions" :write="writeJournal" :key="[book.id, reload].join('-')" :book="book" :save-book="save" @add="edit(false)" @refresh="refresh()" @view-detail="workspace.openFund" />
         <template v-else>
           <p v-if="!rows.length">点击「添加资产」录入第一笔持仓。</p>
           <template v-else-if="!penetrate">

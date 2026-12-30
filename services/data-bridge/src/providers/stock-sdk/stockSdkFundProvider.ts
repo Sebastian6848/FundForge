@@ -1,3 +1,4 @@
+import { formatChinaDate, normalizeDate } from '../../cleaning/dates.js';
 import type {
   FundDividendDto,
   FundDividendListDto,
@@ -58,10 +59,6 @@ function filterNavHistory(data: FundNavHistoryDto, range: FundNavHistoryOptions)
   };
 }
 
-function normalizeDate(value: string): string {
-  return value.replaceAll('-', '');
-}
-
 function mapFundEstimate(raw: unknown): FundEstimateDto {
   const item = asRecord(raw);
   return {
@@ -87,9 +84,11 @@ function mapFundNavHistory(raw: unknown): FundNavHistoryDto {
 
 function mapFundNavPoint(raw: unknown): FundNavPointDto {
   const item = asRecord(raw);
+  // stock-sdk derives the date in UTC from Eastmoney's Shanghai midnight timestamp.
+  const timestamp = toNullableNumber(item.timestamp);
   return {
-    date: toStringValue(item.date),
-    timestamp: toNullableNumber(item.timestamp),
+    date: timestamp && Number.isFinite(new Date(timestamp).getTime()) ? formatChinaDate(timestamp) : toStringValue(item.date),
+    timestamp,
     nav: toNumberValue(item.nav),
     accNav: toNullableNumber(item.accNav),
     dailyReturn: toNullableNumber(item.dailyReturn),

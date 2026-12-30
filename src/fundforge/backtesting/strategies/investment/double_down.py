@@ -182,8 +182,7 @@ def _double_plan_sell_lot(point, state, trades, signals, fee_rate, lot: Dict[str
     cost = min(lot.get("cost", 0), state["invested"])
     if shares <= 0:
         return False
-    state["invested"] = max(state["invested"] - cost, 0)
-    return _sell(point.date, point.nav, shares, state, trades, signals, fee_rate, reason)
+    return _sell(point.date, point.nav, shares, state, trades, signals, fee_rate, reason, lot_cost=cost)
 
 
 def _double_plan_average_cost_nav(ctx: Dict[str, Any], state: Dict[str, float], fallback_nav: float) -> float:

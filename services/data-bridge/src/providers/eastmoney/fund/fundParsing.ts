@@ -124,15 +124,6 @@ export function latestScaleValue(scale: Record<string, unknown>): string | null 
   return toNullableString((last as Record<string, unknown>).y);
 }
 
-export function formatChinaDate(timestamp: number): string {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Shanghai',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(new Date(timestamp));
-}
-
 export function filterNavHistory(data: FundNavHistoryDto, range: FundNavHistoryOptions): FundNavHistoryDto {
   const start = range.startDate ? normalizeDate(range.startDate) : null;
   const end = range.endDate ? normalizeDate(range.endDate) : null;
