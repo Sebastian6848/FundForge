@@ -13,6 +13,8 @@
 - 基金详情选源、质量校验和回退在 `funds/detail_sources.py`。东财只解析持仓代码，`funds/stock_references.py` 调用数据服务并以名录补缺。`cache/stocks.py` 接收刷新函数，不导入来源。数据服务持仓占比使用小数，`providers/data_bridge/mapper.py` 转为百分数。
 - `cleaning/sectors.py` 负责排序和有限数检查。板块列名与缩放系数由同花顺、东财分别提供。`cache/queries.py` 统一行情与板块内存缓存，`cache/dashboard.py` 独立保存最近成功结果。请求默认校验证书。
 
+账本的跨源估算由 `funds/estimates.py` 组合东财与新浪。A 股速览由 `markets/dashboard/stocks.py` 聚合热力图行业、腾讯沪深批量总市值报价与新浪北交所行情。新浪 `beijing.py` 按代码升序分页至沪深记录，市值从万元转为元。沪深和北交所分别缓存，缺源查看 `missing`，沪深无有效行情的数量见 `excluded`。
+
 ## 来源索引
 
 以下路径相对于 `providers/`。新增来源需提供独立目录和 `api.py`，新增能力时同步检查调用端和来源选择。不要在包导入时联网。

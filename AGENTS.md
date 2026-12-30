@@ -38,7 +38,7 @@ FundForge 是本地运行的多资产管理与市场研究工作台，支持市�
 | 个股报价、分时、K 线 | `market/components/StockPopup.vue`、`stocks/PriceChart.vue` | `instruments/market.py` | `data/markets/market.py`、`data/cleaning/series.py`、`data/markets/prices.py` |
 | 搜索、基金详情、净值图、持仓明细 | `funds/components/FundSearch.vue`、`FundDetail.vue`、`FundResearch.vue`、`performance/FundChart.vue`、`holdings/FundPortfolio.vue` | `instruments/funds.py` | `data/funds/search.py`、`data/pipelines/detail.py`、`application/funds.py`、`data/pipelines/fund_storage.py` |
 | 股票搜索、公司资料、财报、估值、现金分红、个股综合详情 | `../shared/components/InstrumentSearch.vue`、`stocks/StockResearch.vue`、`stocks/Financials.vue`、`stocks/api.js` | `instruments/market.py` | `data/markets/equities.py`、`data/providers/` |
-| 基金对比 | `market/Dashboard.vue` 承载 `comparison/components/FundComparison.vue`，请求复用 `funds/api.js` | `instruments/funds.py` | `data/pipelines/comparison.py`、`analytics/risk/` |
+| 基金对比 | `research/components/ResearchList.vue` 的对比页签承载 `comparison/components/FundComparison.vue`，请求复用 `funds/api.js` | `instruments/funds.py` | `application/comparison.py`、`analytics/comparison.py` |
 | 自选、分组、排序、估值刷新 | `watchlist/components/FundWatchlist.vue`、`FundListItems.vue` | `workspace/watchlist.py` | `portfolio/watchlist.py`、`data/pipelines/valuation.py` |
 | 资产账本、估值、股票穿透 | `portfolio/components/AssetLedger.vue`、`LedgerEditor.vue`、`portfolio/api.js` | `workspace/ledgers.py` | `portfolio/ledgers.py`、`portfolio/exposure.py` |
 | 市场情绪、涨跌停与炸板、异动、行业轮动 | `research/components/pulse/MarketPulse.vue` | `workspace/research.py` | `data/markets/pulse.py` |
@@ -51,7 +51,7 @@ FundForge 是本地运行的多资产管理与市场研究工作台，支持市�
 
 ### 应用入口
 
-- 工作台按产品功能分区。`app/WorkspaceLayout.vue` 在资产管理下仅展示资产账本，基金估值与交易在账本内，市场大盘、股基研究、投研看板、对比与回测归入市场研究。Agent 投研助手、自动化监控仅展示筹备状态。默认路由仍为市场大盘。
+- [产品使命](mission.md) 定义四个工作台。`app/WorkspaceLayout.vue` 在资产管理下仅展示资产账本，基金估值与交易在账本内，市场大盘、股基研究、投研看板与回测归入市场研究。基金对比位于基金研究内。Agent 投研助手、自动化监控仅展示筹备状态。默认路由仍为市场大盘。
 
 - `src/fundforge/sdk.py` 的 `FundForge` 提供基金详情、对比、回测、风险和投研看板。`src/fundforge/mcp_server.py` 注册本地工具，使用 `uv run --frozen --extra mcp fundforge-mcp` 启动。MCP 使用标准输入输出，日志走标准错误。
 
@@ -71,15 +71,14 @@ FundForge 是本地运行的多资产管理与市场研究工作台，支持市�
 - **公募研究**　`data/funds/fund_research.py` 组装详情、披露持仓、集思录 QDII 和巨潮持股统计，`data/funds/fund_rankings.py` 管理分类收益排行。解析见 `data/providers/` 下的 `ths/funds.py`、`csrc/filings.py`、`eastmoney/fund/research.py` 和 `jisilu/public.py`，HTML 用 Beautiful Soup，禁止执行上游脚本。按 `_data_source.sections` 追踪字段来源。历史持仓必须匹配报告期，多页排行固定第一页的来源。货币基金收益单独保存到 `money_market`，禁止当成净值回测。单基 `FundResearch.vue` 只展示档案与费率、分红与公告、法定披露公告。排行在研究列表，历史持仓和披露日报仍可通过 SDK 和 HTTP 查询。集成模式下 `_detail_holdings` 只按同报告期、同股票代码补入东财行业，再由 `data/pipelines/industry.py` 用本地字典填缺。验证 `FundPortfolio.vue` 普通和放大视图的行业、占比变动（百分点）和持仓市值（万元），检查 `FundRankingTrend.vue` 图表、提示和明细按击败同类比例统一显示，75% 对应前 25%。
 - **法定披露与存档**　`DataGateway.filings`、`FundForge.filings`、MCP `fund_filings` 和 `GET /api/fund/<fund_code>/filings` 提供证监会公募披露页的文档和近期日报。主代码和份额代码分别校验，近期披露仅用于核对，禁止填入历史回测。详情与对比的共享写入见 `data/cache/fund_cache.py`。按基金、报告期和来源保存的持仓见 `data/cache/disclosures.py`、`infrastructure/database/models/funds.py::FundDisclosure` 和迁移 `infrastructure/database/migrations/versions/0003_fund_disclosure.py`。指定报告期联网失败时才使用同一期存档，检查 `cached`、`captured_at`。
 - **顶部搜索**　`app/WorkspaceLayout.vue` 在市场大盘、资产账本和投研看板为 `shared/components/InstrumentSearch.vue` 开启 `includeFunds`，并发调用股票与基金搜索，个股列表与详情只搜股票，基金列表与详情使用 `FundSearch.vue`。验证 [000001 同码选择](docs/images/asset-search.png)、方向键和回车、快速输入取消旧请求、单侧失败仍可选择另一侧，检查两类详情路由。
-- **研究列表**　侧栏「市场研究」的 `#/stock` 和 `#/fund` 共用 `features/research/components/ResearchList.vue`。个股通过 `market/api.js` 读取 A 股热力图，在各行业市值前五中选大市值股，涨幅榜使用全部细分板块成分股。成分股的最新价和市值由 `data/providers/tradingview/board.py` 和 `data/markets/dashboard/heatmap.py` 随快照提供。基金通过 `funds/api.js` 读取分类收益排行，默认股票型近一月，同时展示日涨幅和五个周期收益。两个搜索框共用 `apps/web/src/shared/components/instrument-search.css`。窄屏检查排序列前置和横滑时名称固定。浏览器验证首次进入只请求列表、不加载详情，切换榜单和基金类型、周期，点击整行或选择顶部搜索结果进入 `#/stock/:code` 或 `#/fund/:code`，再点侧栏返回列表。截图见 [个股列表](docs/images/stock-list.png) 和 [基金列表](docs/images/fund-list.png)。
+- **研究列表**　侧栏「市场研究」的 `#/stock` 和 `#/fund` 共用 `features/research/components/ResearchList.vue`。个股通过 `stocks/api.js` 请求 `GET /api/stock/overview`，与 SDK、MCP 的 `stock_overview` 共用 `data/markets/dashboard/stocks.py`。沪深从 TradingView 热力图取成分股代码与行业，`data/providers/tencent/prices.py::mainland_rank_quotes` 批量读取人民币公司总市值、最新价与涨跌幅，禁止用热力图单一股类权重推算总市值。用 688825 核对速览排名与个股报价的总市值。北交所由 `data/providers/sina/beijing.py` 分页补充。按代码去重，先筛交易所再按市值或正涨幅排序分页。浏览器检查沪深北切换、每页 20/50/100 只、跳页序号、返回列表保留筛选、北交所无行业时隐藏相关列。运行 `uv run --frozen --extra mcp pytest tests/test_market_dashboard.py tests/test_platform.py tests/test_mcp.py tests/architecture`。基金通过 `funds/api.js` 读取分类收益排行，默认股票型近一月，同时展示日涨幅和五个周期收益。两个搜索框共用 `apps/web/src/shared/components/instrument-search.css`。窄屏检查排序列前置和横滑时名称固定。浏览器验证首次进入只请求列表、不加载详情，切换榜单和基金类型、周期，点击整行或选择顶部搜索结果进入 `#/stock/:code` 或 `#/fund/:code`，再点侧栏返回列表。截图见 [个股列表](docs/images/stock-list.png) 和 [基金列表](docs/images/fund-list.png)。
 - **个股页面**　`#/stock/:code` 展示指定股票。侧栏和基金持仓弹窗可进入，`app/WorkspaceLayout.vue` 在此路由切换到股票搜索及分区导航。`features/stocks/api.js` 按板块请求、取消旧请求、隔离错误。可见页面每 60 秒刷新报价与选中的分时图。`GET /api/stock/<code>/intraday`、SDK 和 MCP 的 `stock_intraday` 共用 MarketGateway，腾讯与 Yahoo 分钟行情经 `minute_series` 清洗。用 `tests/test_gateway.py` 验证单位、缓存和回退，浏览器检查分时明细、日 K 切换和窄屏。涨跌幅纵轴在分时用昨收，缺失时标明相对首笔。日周月 K 线与 StockPopup 弹窗按所选区间首个收盘价计算，悬浮查看价格。手动刷新更新当前各板块。HTTP 报价和 K 线的 A 股成交量沿用手，港股和海外用股。浏览器验证搜索「腾讯」、`Toyota`、`AAPL`，检查日周月切换、财报明细、分红换源、窄屏与深色主题。截图见 [个股研究](docs/images/stock-research.png)。
 - **沪深北个股**　`data/cleaning/symbols.py` 识别交易所和板块，搜索和报价返回可选 `board`。东财搜索的科创板分类为 `23`，北交所需在 `NEEQ` 中核对京 A 标识。腾讯科创板成交量原值为股。北交所与科创板历史行情优先通过 AKShare 读取新浪，禁止把单条快照作为整段历史或用不复权数据填充前复权。数据服务的股票资料查询需先处理 `920` 再判断其他 9 开头的代码。验证 `000001.SZ`、`300750.SZ`、`688981.SH`、`920001.BJ` 的名称搜索、报价、成交量和日周月 K 线，见[板块速查](docs/images/stock-boards.png)。
 - **股票研究**　`DataGateway` → `MarketGateway` → `data/markets/equities.py::EquityResearch`，SDK 和 MCP 共用 `search_stocks`、`company_profile`、`financial_statements`、`valuation`、`dividends`、`stock_detail`。HTTP 路径见[股票研究契约](docs/architecture/fundforge.md#股票研究接口)。`data/cleaning/equity.py` 定义财报字段，`data/markets/search.py` 聚合东财、腾讯和 Yahoo 股票搜索，各来源通过 `data/providers/<来源>/api.py` 提供能力。三表按报告期、币种和来源对齐，区分单季和年度累计，按除息日筛选每股现金分红。复核聚合结果时查看 `missing` 及各板块的 `source`、`upstream`。AKShare 内部使用 MiniRacer 的巨潮和新浪接口共用 `data/providers/akshare/runtime.py` 的锁，避免并发初始化导致进程退出。
 - **全球市场大盘**　`MarketGateway` 的 `market_sessions/world_market/market_heatmap/market_trends/world_news` 分别调用 `data/markets/dashboard/` 下的 `sessions.py`、`world.py`、`heatmap.py`、`trends.py`、`headlines.py`。交易日历用 exchange-calendars，上海补充见 `data/providers/sse/api.py`。缓存见 `data/cache/dashboard.py`，RSS 传输见 `infrastructure/http/rss.py`。前端 `features/market/components/overview/` 包含时钟、分时图、宏观、热力图、市场成交和商品期货（`TrendPanel.vue`）、现货贵金属和金店最新报价（`LocalMarkets.vue`）、全球新闻。`GlobalNews.vue` 在全部和中文分类合并国内快讯，`SectorMap.vue` 通过 `SectorDetails.vue` 逐级展开三市场行业、细分板块、成分股，数据来自同一份热力图快照。`feed.js` 处理刷新和过期响应。检查[数据口径和接口](docs/architecture/fundforge.md#全球市场大盘)和[截图](docs/images/市场大盘.png)。
 - **报价与 K 线**　`data/markets/market.py` 按市场选择来源，`data/cleaning/series.py` 检查代码、日期和数值。`data/markets/prices.py` 接入腾讯、东财、新浪、AKShare、BaoStock 和 yfinance。`data/providers/baostock/worker.py` 以子进程隔离连接。基金净值可选配置 `TUSHARE_TOKEN`，无令牌时跳过。海外报价和日线还使用 Nasdaq、TradingView 和 Stock Analysis，按市场和周期选择。股票行情、股票研究和基金净值可用 `DISABLE_AKSHARE_FALLBACK=1` 跳过 AKShare 路径。
-- **流水与收益**　`#/assets?tab=account` 与基金交易共用 `AssetLedger.vue` 的版本校验和 `portfolio/api.js`。首次加载逐本用 `components/account/migration.js` 将同源浏览器旧流水、挂单迁至 `ledger_entry`，服务端确认后再备份并清理原键。禁止重放已计入持仓的交易。未绑定账本的旧记录仍需手动选择目标。`portfolio/account/entries.py` 校验流水并计算持仓及资金变化，`journal.py` 在一个事务中更新持仓和流水。接口 `/api/ledgers/<id>/transactions` 及 `/performance` 对应 SDK、MCP 的 `get_transactions`、`record_transaction` 和 `analyze_portfolio_performance`。迁移 `0005_ledger_history` 增加流水与 `ledger_valuation` 报告表。`analytics/account/attribution.py` 核算逐资产损益和实际波动贡献。独立收益函数 `calculate_twr`、`calculate_xirr` 及[计算约定](docs/architecture/fundforge.md#账户净值与交易流水)按实际成交日期核算。运行 `uv run --frozen --extra mcp pytest tests/test_account.py tests/test_mcp.py`、`node --test apps/web/tests/portfolio/*.test.js`。浏览器检查双账本迁移、重复刷新、撤单、多笔精确日期结算、入金、期初确认和窄屏净值明细。
-- **风险分析**　SDK 和 MCP 的 `risk_metrics` 由 `analytics/risk/__init__.py` 提供。持久化仅写原有列，读缓存按净值重算。计算规则见[风险与收益口径](docs/architecture/fundforge.md#风险与收益口径)。`core.py` 统一净值、复投、收益、年化和带符号回撤，`reports.py` 提供 `analyze_performance`、`analyze_drawdowns`、`analyze_tail_risk`，`relative.py` 提供 `analyze_benchmark`、`analyze_diversification`（含风险贡献）、`stress_test_portfolio`，`disclosures.py` 提供 `analyze_fund_risk`。`analytics/comparison.py` 提供区间风险和披露持仓字段。集成模式在 `data/funds/fund_research.py` 关联每份分红。浏览器核对 `FundBasicInfo.vue` 的口径、负回撤、下行波动率和索提诺比率。回测核对最大净投入、计划收益、未满 30 天年化留空及清仓后累计收益。
-- **资产管理**　`#/assets` 经同源 `GET/POST /api/ledgers` 列出、创建或整本更新，`GET /api/ledgers/<id>?penetrate=1` 按人民币计价并合并一层股票敞口。SDK 和 MCP 共用 `list_ledgers`、`save_ledger`、`analyze_ledger`、`fund_estimate`，自选使用 `watchlist`、`update_watchlist`。本地 SQLite 表 `asset_ledger` 见 `infrastructure/database/models/portfolio.py` 与迁移 `0004_asset_ledger`。更新校验版本。四个页签共用资产汇总栏。含 A 股的账本可见时，估值完成 60 秒后自动刷新，后台暂停，返回立即检查。用 `tests/test_workspaces.py` 核对 A 股日涨跌幅、股价变动后的市值、盈亏与穿透金额，浏览器检查刷新保留当前穿透筛选。`LedgerEditor.vue` 复用 `InstrumentSearch.vue` 的分类联想，按持有金额和收益录入。基金与交易页共用 `portfolio/api.js` 的 `loadFundQuote` 和 `positions.js` 的 `publishedNav`，股票用最新报价。`calculatePosition` 换算数量、单位成本，浏览器检查负收益、报价失败重试和原样保存精度。旧 `#/portfolio` 跳至 `#/assets?tab=funds`。查看基金估值与交易，修改或结算后回写当前账本，交易与挂单落库，分组和行情缓存使用 `ledger:<id>:realtime_*` 浏览器键。旧数据手动导入时按公布净值市值减历史收益还原成本，跳过已有持仓，仅补入已结算记录。用 `node --test apps/web/tests/portfolio/positions.test.js` 检查 014855 固定成本收益和同码资产隔离，浏览器检查挂单、切换账本及冲突后重新加载。验证账本切换和编辑、天天基金估算与公布净值日期、成本代替提示、穿透的来源和报告期。
+- **资产管理**　`#/assets` 经同源 `GET/POST /api/ledgers` 列出、创建或整本更新，`GET /api/ledgers/<id>?penetrate=1` 按人民币计价并合并一层股票敞口。SDK 和 MCP 共用 `list_ledgers`、`save_ledger`、`analyze_ledger`、`fund_estimate`，自选使用 `watchlist`、`update_watchlist`。本地 SQLite 表 `asset_ledger` 见 `infrastructure/database/models/portfolio.py` 与迁移 `0004_asset_ledger`。更新校验版本。四个页签共用资产汇总栏。含 A 股或基金的账本可见时，估值完成 60 秒后自动刷新，后台暂停，返回立即检查。用 `tests/test_workspaces.py` 核对资产明细的市值与日涨跌幅、股价变动后的市值、盈亏与穿透金额，东财 `fund/estimates.py` 提供公布净值日涨跌幅 `nav_change`，`portfolio/exposure.py` 按当前价格口径写入 `change_pct`，按上交所日历取上海当天或休市前最近交易日。仅显示该交易日涨跌幅，公布优先，东财缺估算时由 `data/funds/estimates.py::ledger_quote` 补新浪同日估算。旧净值仅计市值，涨跌幅显示待更新。估算优先取披露的估算涨跌幅，缺失时相对已公布净值计算。检查“估”标记、零涨跌幅和时间旁不显示来源。浏览器检查纯基金账本刷新、卡片红涨绿跌和刷新保留当前穿透筛选。`LedgerEditor.vue` 复用 `InstrumentSearch.vue` 的分类联想，按持有金额和收益录入。基金与交易页共用 `portfolio/api.js` 的 `loadFundQuote` 和 `positions.js` 的 `publishedNav`，股票用最新报价。`calculatePosition` 换算数量、单位成本，浏览器检查负收益、报价失败重试和原样保存精度。旧 `#/portfolio` 跳至 `#/assets?tab=funds`。查看基金估值与交易，修改或结算后回写当前账本，交易与挂单落库，分组和行情缓存使用 `ledger:<id>:realtime_*` 浏览器键。旧数据手动导入时按公布净值市值减历史收益还原成本，跳过已有持仓，仅补入已结算记录。用 `node --test apps/web/tests/portfolio/positions.test.js` 检查 014855 固定成本收益和同码资产隔离，浏览器检查挂单、切换账本及冲突后重新加载。验证账本切换和编辑、天天基金估算与公布净值日期、成本代替提示、穿透的来源和报告期。
+- **流水与收益**　`#/assets?tab=account` 与基金交易共用 `AssetLedger.vue` 的版本校验和 `portfolio/api.js`。首次加载逐本用 `components/account/migration.js` 将同源浏览器旧流水、挂单迁至 `ledger_entry`，服务端确认后再备份并清理原键。禁止重放已计入持仓的交易。未绑定账本的旧记录仍需手动选择目标。`portfolio/account/entries.py` 校验流水并计算持仓及资金变化，`journal.py` 在一个事务中更新持仓和流水。接口 `/api/ledgers/<id>/transactions` 及 `/performance` 对应 SDK、MCP 的 `get_transactions`、`record_transaction` 和 `analyze_portfolio_performance`。迁移 `0005_ledger_history` 增加流水与 `ledger_valuation` 报告表。`analytics/account/attribution.py` 核算逐资产损益和实际波动贡献。独立收益函数 `calculate_twr`、`calculate_xirr` 及[计算约定](docs/architecture/fundforge.md#账户净值与交易流水)按实际成交日期核算。运行 `uv run --frozen --extra mcp pytest tests/test_account.py tests/test_mcp.py`、`node --test apps/web/tests/portfolio/*.test.js`。核对起始持仓时按资产名称、代码和类型显示元、份、股，最晚起算日为首笔已结算流水前一天。计算成功后收起清单，更多风险指标折叠展示。浏览器检查双账本迁移、重复刷新、撤单、多笔精确日期结算、入金、期初确认和窄屏净值明细。
 - **账本显示和穿透**　`portfolio/positions.js` 只在显示时将份额四舍五入至两位、成本价和单位净值至四位。单价旁显示报价日期或时间。`portfolio/components/exposure/ExposureView.vue` 组织来源筛选、明细表和披露信息，`ExposureFlow.vue` 绘制 SVG 穿透图，`exposure.js` 按股票配色，按穿透金额平方根缩放线宽。全量穿透图与明细表共用重合股票筛选，按账本中不同基金代码计数，直接持股不参与判定。浏览器检查超过 10 只股票同图展示、来源筛选、重合空态、放大缩小、Esc 关闭、窄屏和深色主题。运行 `node --test apps/web/tests/portfolio/*.test.js` 核对取整、筛选和图表金额。
 - **市场情绪**　投研看板默认进入市场情绪。`GET /api/research/pulse`、SDK 与 MCP 的 `market_pulse` 经 DataGateway 读取东财三类股池与盘口异动，交易日取上交所日历。`pulse/MarketPulse.vue` 展示五日柱线图和行业轮动矩阵，联动 `StockPools.vue` 的三色股池。`OrderFlow.vue` 按四类异动各取最近最多 100 条，按股票代码去重统计。检查股池展开、成交额与换手率排序、行业筛选、断源与个股跳转。新增工具覆盖市场大盘、跨期交集、快照和风险指标。
 - **投研看板**　`#/research` 的 `ResearchDashboard.vue` 通过 `features/research/useResearchBoard.js` 管理请求。「基金排行」联动 `GroupAnalysis.vue` 与 `RankingOverlap.vue` 的分类。「指数与 ETF」并行展示主题与 `EtfTracking.vue`，检查成交额占比、搜索和排序。投研看板在当前标签页用 `sessionStorage` 缓存完整结果。市场情绪有效 1 分钟，ETF 成交有效 5 分钟，指数主题、分类表现和榜单交集有效 30 分钟。交集按类别和周期隔离。过期先展示再后台更新，页面隐藏时延至可见后更新，满 24 小时弃用。手动刷新可跳过有效期，同一查询复用在途请求。更新失败或数据不完整时保留上次结果和时间。验证页签往返和刷新网页不重复请求，换周期独立请求，过期更新失败保留时间提示。后端不读写看板数据库和响应缓存。旧数据库中原有的行业表现和 ETF 表保留不动。SDK 和 MCP 使用 `FundForge.research_dashboard`，各分区通过 `application/research.py` 和 `DataGateway` 复用数据。
@@ -87,13 +86,15 @@ FundForge 是本地运行的多资产管理与市场研究工作台，支持市�
 - **估值**　`data/funds/estimates.py` 映射估值，`data/pipelines/valuation.py` 同步净值和估值。
 - **基金分类和持仓**　`core/fund_codes.py` 统一基金代码，`analytics/fund_industry.py` 计算行业标签，`data/pipelines/industry.py` 补齐行业并落库。`data/pipelines/fund_storage.py` 读取缓存详情、保存风险指标。东财解析内部持仓代码后，`data/funds/stock_references.py` 按代码批量补名称及交易所，本地名录缓存见 `data/cache/stocks.py`。名录与板块文件通过 `infrastructure/cache/files.py` 原子替换。
 - **数据采集**　`data/providers/eastmoney/` 和 `data/providers/tencent/` 对接上游。数据服务的 Python 客户端与字段转换在 `data/providers/data_bridge/client.py`、`mapper.py`。批量采集查 `data/pipelines/`。基金详情快照在 `data/cache/snapshots.py`。
-- **全局自选抽屉**　`app/WorkspaceLayout.vue` 在右侧固定箭头，从右侧滑入 `FundWatchlist.vue`，开关和对比状态归 `app/workspace.ts`。市场大盘右栏只展示新闻。检查[自选抽屉](docs/images/watchlist-drawer.png)的遮罩、Esc、关闭按钮和窄屏布局。回测中选择基金保留回测路由，其余普通选择进入基金详情。对比不足两只时从提示按钮重新打开抽屉。
+- **全局自选抽屉**　`app/WorkspaceLayout.vue` 在右侧固定箭头，从右侧滑入 `FundWatchlist.vue`，开关和对比状态归 `app/workspace.ts`。市场大盘右栏只展示新闻。检查[自选抽屉](docs/images/watchlist-drawer.png)的遮罩、Esc、关闭按钮和窄屏布局。回测中选择基金保留回测路由，其余普通选择进入基金详情。抽屉底部显示估值更新时间，不提供对比操作。
+- **基金对比**　`#/fund?tab=compare` 与收益排行共用基金研究入口，旧 `#/compare` 自动跳转。`FundComparison.vue` 支持[六类排行、搜索和自选添加](docs/images/基金对比.png)，`GET /api/fund/comparison` 与 `FundForge.compare_peers` 共用按代码核验的分类。添加时用 `validate=1`，选满 2 至 5 只同类基金才取共同交易日序列。收益与风险按共同净值日计算。首次切到其他视图后，`PeerDisclosures.vue` 通过 `disclosures=1` 读取同组资料，`PeerCosts.vue` 展示规模与费率，`PeerPositions.vue` 展示行业与重仓，`PeerOverlap.vue` 逐对展示同报告期前十大股票重合度。用 `tests/test_workspaces.py` 核对跨类拦截、净值日期交集、风险、缺失权重与跨期保护。浏览器检查切换区间、共同持仓筛选、切换组合、清空换类和窄屏。原单基 `compare-data` 为账本提供行情与历史。
+- **风险分析**　SDK 和 MCP 的 `risk_metrics` 由 `analytics/risk/__init__.py` 提供。持久化仅写原有列，读缓存按净值重算。计算规则见[风险与收益口径](docs/architecture/fundforge.md#风险与收益口径)。`core.py` 统一净值、复投、收益、年化和带符号回撤，`reports.py` 提供 `analyze_performance`、`analyze_drawdowns`、`analyze_tail_risk`，`relative.py` 提供 `analyze_benchmark`、`analyze_diversification`（含风险贡献）、`stress_test_portfolio`，`disclosures.py` 提供 `analyze_fund_risk`。集成模式在 `data/funds/fund_research.py` 关联每份分红。浏览器核对 `FundBasicInfo.vue` 的口径、负回撤、下行波动率和索提诺比率。回测核对最大净投入、计划收益、未满 30 天年化留空及清仓后累计收益。
 - **净值与回测**　`backtesting/service.py` 和自选估值共用 `DataGateway.nav_history`。查数据源见 `data/funds/nav.py`，清洗见 `core/nav.py` 和 `data/cleaning/series.py`。回测指定快照时只读快照，禁止联网补齐。回测目录 `backtesting/` 内，参数和指标见 `parameters.py`、`indicators.py`，买卖、持仓核算、绩效分别见 `execution.py`、`accounting.py`、`metrics.py`。新增策略时同步检查引擎分派、前端策略卡与参数映射、回归样本。
 - **持久化**　`infrastructure/database/session.py` 初始化 SQLAlchemy 和 Alembic，表定义在同级 `models/`，迁移在 `migrations/versions/`。基金列表缓存见 `infrastructure/cache/fund_list.py`。统一从 `core/settings.py` 取路径，默认使用仓库下的 `storage/database/funds.db`、`storage/cache/`、`storage/backups/`。隔离测试可设置 `FUNDFORGE_HOME`，数据库连接可由 `FUNDFORGE_DATABASE_URL` 覆盖。
 
 ### TypeScript 数据服务
 
-`services/data-bridge/src/index.ts` 启动 Express，`app.ts` 挂载路由。调用顺序为 `routes/` → `services/` → `providers/`。供应商选择与缓存查 `core/providerChain.ts`、`core/cache.ts`，响应和错误查 `core/response.ts`、`core/errors.ts`。各来源从 `providers/<来源>/index.ts` 公开能力，stock-sdk 净值时间戳先转上海日期再按区间筛选，见 `tests/providers/stock-sdk.test.mjs`。供应商接口在 `providers/types.ts`，公共数据结构在 `types/`，股票资料见 `types/stock.ts`。日期转换和结果封装分别由 `cleaning/dates.ts`、`core/response.ts` 共享。东财基金并发分区按基金代码共用在途脚本请求。第三方响应解析留在对应的 `providers/<来源>/`。东财基金模块在 `providers/eastmoney/fund/`，百度和财联社快讯分别在 `providers/baidu/news.ts`、`providers/cls/news.ts`。共用请求与快讯清洗见 `core/http.ts` 和 `cleaning/news.ts`。
+`services/data-bridge/src/index.ts` 启动 Express，`app.ts` 挂载路由。调用顺序为 `routes/` → `services/` → `providers/`。供应商选择与缓存查 `core/providerChain.ts`、`core/cache.ts`，响应和错误查 `core/response.ts`、`core/errors.ts`。各来源从 `providers/<来源>/index.ts` 公开能力，供应商接口在 `providers/types.ts`，公共数据结构在 `types/`，股票资料见 `types/stock.ts`。stock-sdk 封装的东财净值使用毫秒时间戳转上海日期，再筛选区间，检查 `tests/providers/stock-sdk.test.mjs`。日期转换和结果封装分别由 `cleaning/dates.ts`、`core/response.ts` 共享。东财基金并发分区按基金代码共用在途脚本请求。第三方响应解析留在对应的 `providers/<来源>/`。东财基金模块在 `providers/eastmoney/fund/`，百度和财联社快讯分别在 `providers/baidu/news.ts`、`providers/cls/news.ts`。共用请求与快讯清洗见 `core/http.ts` 和 `cleaning/news.ts`。
 
 注意区分 Flask 的 `/api/fund`、`/api/stock` 与数据服务的 `/api/funds`、`/api/stocks`。工作台和 `/api` 由 Flask 同源提供。数据服务健康检查为 `GET http://127.0.0.1:3100/api/health`。
 
@@ -128,9 +129,9 @@ Flask 直接提供业务接口，容器健康检查使用 `/api/data/stats`。�
 - `tests/test_equities.py` 验证股票搜索、同名上市地、港股双币柜台、跨市场报价、K 线、三表周期与单位、除息日、指定来源、缓存隔离、聚合降级及 SDK 与 HTTP 一致性。
 - `tests/test_gateway.py` 覆盖无 Web 导入、跨市场单位、数据源切换和 SDK/HTTP 一致性。`tests/test_mcp.py` 通过真实 stdio 客户端验证工具发现和调用。用 `uv run --frozen --extra mcp pytest` 包含可选协议测试。
 - `tests/test_platform.py` 覆盖 SDK、接口、数据源、快照与在线投研。路由清单和响应样本在 `tests/fixtures/routes.txt`、`responses.json`。变更接口时同步检查前端调用及契约。
+- `uv run --frozen --extra mcp pytest tests/test_risk.py tests/test_platform.py tests/test_workspaces.py tests/test_backtest_engine.py tests/test_mcp.py` 校验复投、跳变、收益期数、尾部样本、回撤恢复、共同日期、风险贡献、披露、压力测试、缓存重算和真实 MCP 注册与调用。
 - `tests/test_backtest_engine.py` 与 `tests/fixtures/strategies.json` 验证策略。金融计算使用固定日期和净值，先解释指标变化，再更新预期。
 - `tests/test_fund_industry_classification.py` 验证行业归类，`tests/test_storage.py` 验证存储。数据库迁移须在已有数据库的副本上验证。历史版本 `0002_task_queue` 仅保留迁移链位置，不再修改旧表。
-- `uv run --frozen --extra mcp pytest tests/test_risk.py tests/test_platform.py tests/test_workspaces.py tests/test_backtest_engine.py tests/test_mcp.py` 校验复投、跳变、收益期数、尾部样本、回撤恢复、共同日期、风险贡献、披露、压力测试、缓存重算和真实 MCP 注册与调用。
 - 前端改动需启动本地 API 和数据服务，在浏览器走通受影响的操作。完整检查命令如下。
 
 ```bash
@@ -195,7 +196,11 @@ FundForge/
 │   │   │   │   │   └── strategies.js
 │   │   │   │   ├── comparison/
 │   │   │   │   │   └── components/
-│   │   │   │   │       └── FundComparison.vue
+│   │   │   │   │       ├── FundComparison.vue
+│   │   │   │   │       ├── PeerCosts.vue
+│   │   │   │   │       ├── PeerDisclosures.vue
+│   │   │   │   │       ├── PeerOverlap.vue
+│   │   │   │   │       └── PeerPositions.vue
 │   │   │   │   ├── funds/
 │   │   │   │   │   ├── components/
 │   │   │   │   │   │   ├── holdings/
@@ -431,6 +436,7 @@ FundForge/
 │       │   └── fund_industry.py
 │       ├── application/
 │       │   ├── __init__.py
+│       │   ├── comparison.py
 │       │   ├── funds.py
 │       │   └── research.py
 │       ├── backtesting/
@@ -510,6 +516,7 @@ FundForge/
 │       │   │   │   ├── headlines.py
 │       │   │   │   ├── heatmap.py
 │       │   │   │   ├── sessions.py
+│       │   │   │   ├── stocks.py
 │       │   │   │   ├── trends.py
 │       │   │   │   └── world.py
 │       │   │   ├── __init__.py
@@ -637,6 +644,7 @@ FundForge/
 │       │   │   ├── sina/
 │       │   │   │   ├── __init__.py
 │       │   │   │   ├── api.py
+│       │   │   │   ├── beijing.py
 │       │   │   │   ├── etf.py
 │       │   │   │   ├── indices.py
 │       │   │   │   ├── prices.py
@@ -756,8 +764,10 @@ FundForge/
 ├── .gitignore
 ├── AGENTS.md
 ├── DESIGN.md
+├── GIT.md
 ├── README.md
 ├── alembic.ini
+├── mission.md
 ├── pyproject.toml
 ├── start.bat
 ├── start.sh
