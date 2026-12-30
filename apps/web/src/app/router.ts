@@ -20,7 +20,7 @@ export const router = createRouter({
       component: () => import('../features/stocks/StockResearch.vue'),
       props: true
     },
-    { path: '/compare', name: 'compare', component: dashboard, meta: { title: '基金对比分析' } },
+    { path: '/compare', redirect: '/fund?tab=compare' },
     {
       path: '/fund/:code', name: 'fund', meta: { title: '基金深度看板' },
       component: () => import('../features/funds/components/FundDetail.vue'),

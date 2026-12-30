@@ -163,6 +163,7 @@
 
 .form-group { margin-bottom: 12px; } .modal-input { width: 100%; padding: 8px; box-sizing: border-box;}
 .up { color: var(--up) !important; }
+.down { color: var(--down) !important; }
 
 /* Elegant Modal Styles */
 

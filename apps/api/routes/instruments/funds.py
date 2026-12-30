@@ -2,6 +2,7 @@ from flask import Blueprint, jsonify, request
 
 from apps.api.dependencies import get_db
 from fundforge.application import funds
+from fundforge.application.comparison import compare_peers
 from fundforge.core.errors import ServiceError
 from fundforge.data.gateway import gateway
 
@@ -103,6 +104,16 @@ def _integer(name, default):
         return int(request.args.get(name, default))
     except ValueError:
         raise ServiceError({"success": False, "error": f"Invalid {name}"}, 400) from None
+
+
+@bp.get("/api/fund/comparison")
+def compare_funds():
+    return jsonify(compare_peers(
+        request.args.get("codes", "").split(","),
+        request.args.get("period", "1y"),
+        validate_only=request.args.get("validate") == "1",
+        disclosures=request.args.get("disclosures") == "1",
+    ))
 
 
 @bp.get("/api/fund/rankings")

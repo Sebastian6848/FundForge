@@ -43,6 +43,7 @@ GET /api/stock/<code>/kline
 GET /api/stock/<code>/profile
 GET /api/stock/<code>/quote
 GET /api/stock/<code>/valuation
+GET /api/stock/overview
 GET /api/stock/search
 GET /api/watchlist
 POST /api/watchlist
@@ -65,6 +66,7 @@ GET /api/ledgers
 POST /api/ledgers
 GET /api/ledgers/<int:ledger_id>
 GET /api/research/pulse
+GET /api/fund/comparison
 GET /api/ledgers/<int:ledger_id>/transactions
 POST /api/ledgers/<int:ledger_id>/transactions
 GET /api/ledgers/<int:ledger_id>/performance

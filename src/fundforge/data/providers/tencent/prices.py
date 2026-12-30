@@ -1,3 +1,5 @@
+from concurrent.futures import ThreadPoolExecutor
+
 from fundforge.data.cleaning.equity import hk_currency
 from fundforge.data.cleaning.series import number
 from fundforge.data.providers.tencent import client as tencent
@@ -22,6 +24,25 @@ def tencent_quote(code):
             amount=_scaled(row.get("amount"), 10000),
             marketCap=_scaled(row.get("marketCap"), 1e8),
         )
+
+
+def mainland_rank_quotes(codes):
+    """Use the same total market value (in 100 million yuan) as individual quotes."""
+    batches = [codes[i:i + 500] for i in range(0, len(codes), 500)]
+    quotes = {}
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        for batch, rows in zip(batches, pool.map(tencent.get_realtime_quotes, batches), strict=True):
+            if not rows:
+                raise ValueError("Missing Tencent quote batch")
+            requested = set(batch)
+            for row in rows:
+                code = row["code"]
+                cap = _scaled(row.get("marketCap"), 1e8)
+                price = number(row.get("price"))
+                pct = number(row.get("changePercent"))
+                if code in requested and (cap or 0) > 0 and (price or 0) > 0 and pct is not None and pct > -100:
+                    quotes[code] = {"price": price, "cap": cap, "pct": pct}
+    return quotes
 
 
 def hk_quote(code):

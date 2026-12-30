@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 
-type Fund = { code: string; name: string }
+type Fund = { code: string; name: string; group: string; category: string }
 type Selection = string | { CODE?: string; fund_code?: string; code?: string }
 
 export function fundCode(value: Selection) {
@@ -30,29 +30,16 @@ export const useWorkspace = defineStore('workspace', () => {
   }
 
   function handleAddToCompare(fund: Fund) {
+    if (!fund.group || (compareFunds.value.length && compareFunds.value[0].group !== fund.group)) return
     if (compareFunds.value.some(item => item.code === fund.code)) {
-      handleRemoveFromCompare(fund.code)
+      return
     } else if (compareFunds.value.length >= 5) {
       window.alert('最多只能对比5只基金')
     } else {
-      compareFunds.value.push({ code: fund.code, name: fund.name })
+      compareFunds.value.push(fund)
     }
-  }
-
-  function toggleCompareMode() {
-    if (router.currentRoute.value.name === 'compare') {
-      handleClearCompare()
-      watchlistDrawerOpen.value = false
-      return router.push({ name: 'dashboard' })
-    }
-    return router.push({ name: 'compare' })
-  }
-
-  function handleSidebarCompare() {
-    watchlistDrawerOpen.value = router.currentRoute.value.name !== 'compare'
-    return toggleCompareMode()
   }
 
   return { compareFunds, watchlistDrawerOpen, openFund, handleRemoveFromCompare, handleClearCompare,
-    handleAddToCompare, toggleCompareMode, handleSidebarCompare }
+    handleAddToCompare }
 })

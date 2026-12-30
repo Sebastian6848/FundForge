@@ -7,13 +7,12 @@ from fundforge.core.fund_codes import normalize_fund_code
 from fundforge.core.json import _json_loads
 from fundforge.data.cache.snapshots import read_snapshot
 from fundforge.data.cleaning.series import bounds, invalid, select, series
-from fundforge.data.funds import detail_sources, etf, fund_rankings, fund_research, nav
+from fundforge.data.funds import detail_sources, estimates, etf, fund_rankings, fund_research, nav
 from fundforge.data.funds.search import search
 from fundforge.data.markets import overview
 from fundforge.data.markets.market import MarketGateway
 from fundforge.data.markets.pulse import market_pulse
 from fundforge.data.providers.data_bridge.api import references
-from fundforge.data.providers.eastmoney.api import ledger_estimate
 from fundforge.infrastructure.cache.fund_list import get_fund_list_cache
 from fundforge.infrastructure.database.models import FundBasicInfo, FundTrend
 
@@ -21,11 +20,12 @@ from fundforge.infrastructure.database.models import FundBasicInfo, FundTrend
 class DataGateway(MarketGateway):
     """Shared Python data API. A supplied session belongs to the caller."""
 
+    fund_session = staticmethod(estimates.fund_session)
     market_pulse = staticmethod(market_pulse)
 
     @staticmethod
     def fund_estimate(code: str):
-        return ledger_estimate(fund_research.fund_code(code))
+        return estimates.ledger_quote(fund_research.fund_code(code))
 
     rankings = staticmethod(fund_rankings.rankings)
     filings = staticmethod(fund_research.filings)

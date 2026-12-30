@@ -56,6 +56,7 @@ def test_stdio_round_trip(tmp_path):
                 "market_pulse",
                 "market_sessions",
                 "world_market",
+                "stock_overview",
                 "market_heatmap",
                 "market_trends",
                 "world_news",

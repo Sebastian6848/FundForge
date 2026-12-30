@@ -1,6 +1,12 @@
 import api from '../../shared/api/client'
 
 export const fundAPI = {
+  comparePeers(codes, { period, validate, disclosures, signal } = {}) {
+    return api.get('/fund/comparison', {
+      params: { codes: codes.join(','), period, disclosures: disclosures ? 1 : undefined, validate: validate ? 1 : undefined }, signal
+    })
+  },
+
   getRankings(params, signal) {
     return api.get("/fund/rankings", { params, signal })
   },

@@ -119,6 +119,7 @@
 }
 .hero-chip { padding: 3px 10px; border-radius: var(--radius-sm); font-weight: 700; font-size: 16px; font-variant-numeric: tabular-nums; }
 .hero-chip.up { color: var(--up); background: var(--up-soft); }
+.hero-chip.down { color: var(--down); background: var(--down-soft); }
 
 .hero-label {
   color: #98a2b3;
@@ -163,6 +164,7 @@
 .grid-box { display: flex; flex-wrap: wrap; gap: 3px; justify-content: space-between; font-size: 12px; }
 .g-label { color: var(--text-tertiary); } .g-val { font-weight: 600; color: var(--text-primary); font-variant-numeric: tabular-nums; }
 .g-val.up { color: var(--up); }
+.g-val.down { color: var(--down); }
 
 
 

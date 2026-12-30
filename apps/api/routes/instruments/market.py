@@ -6,6 +6,18 @@ from fundforge.data.gateway import gateway
 bp = Blueprint('market', __name__)
 
 
+@bp.get('/api/stock/overview')
+def stock_overview():
+    try:
+        page = int(request.args.get("page", "1"))
+        size = int(request.args.get("page_size", "20"))
+    except ValueError as exc:
+        raise invalid("页码和每页数量必须为整数") from exc
+    return jsonify(gateway.stock_overview(
+        request.args.get("exchange", "all"), request.args.get("mode", "cap"), page, size
+    ))
+
+
 @bp.get('/api/stock/search')
 def search_stocks():
     return jsonify(gateway.search_stocks(request.args.get("q","")))
