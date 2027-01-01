@@ -1,6 +1,7 @@
 <script setup>
 import { externalLink } from '../../../shared/content'
 import { computed, ref, watch } from 'vue'
+import DetailTable from '../../../shared/tables/DetailTable.vue'
 import SegmentedControl from '../../../shared/components/SegmentedControl.vue'
 
 const props = defineProps({ detail: { type: Object, required: true } })
@@ -12,6 +13,15 @@ const tabItems = [
   { value: 'regulatory', label: '法定披露' }
 ]
 const tabKey = ref('basic_info')
+
+const actions = computed(() => [
+  ...(props.detail.dividends || []).map(r=>({...r,date:r.ex_date,kind:'分红',category:'分红'})),
+  ...(props.detail.splits || []).map(r=>({...r,category:'拆分'}))
+])
+const actionColumns = computed(()=>[
+  ['date','除息 / 折算日'],['kind','类型'],['cash_per_10','每 10 份派息 / 元'],
+  ['record_date','登记日'],['payment_date','发放日'],['ratio','折算比例']
+].filter(([key])=>actions.value.some(row=>row[key]!=null)))
 
 const filings = computed(() => props.detail.regulatory)
 const documentKind = ref('')
@@ -76,7 +86,7 @@ const source = computed(() => providers[props.detail._data_source?.sections?.[ta
         aria-label="基金资料切换"
         size="sm"
       />
-      <span v-if="source" class="source-meta">
+      <span v-if="source && tabKey !== 'announcements'" class="source-meta">
         来源 · {{ source }}
       </span>
     </header>
@@ -138,18 +148,8 @@ const source = computed(() => providers[props.detail._data_source?.sections?.[ta
       <template v-else-if="tabKey === 'announcements'">
         <div class="notice-block">
           <h4 class="archive-fullname">{{ info.dividend_summary || '分红与拆分' }}</h4>
-          <div v-if="detail.dividends?.length || detail.splits?.length" class="event-list">
-            <div v-for="r in detail.dividends" :key="r.ex_date" class="event-row tabular-nums">
-              <span class="event-date">{{ r.ex_date }}</span>
-              <span>每 10 份派 {{ r.cash_per_10 }} 元</span>
-              <span class="ui-text-muted">{{ r.payment_date }} 发放</span>
-            </div>
-            <div v-for="r in detail.splits" :key="r.date" class="event-row tabular-nums">
-              <span class="event-date">{{ r.date }}</span>
-              <span>{{ r.kind }}</span>
-              <span class="ui-text-muted">{{ r.ratio }}</span>
-            </div>
-          </div>
+          <DetailTable v-if="actions.length" title="分红与拆分" :rows="actions" primary="cash_per_10"
+            :columns="actionColumns" />
           <div v-if="detail.announcements?.length" class="announcement-list">
             <a
               v-for="r in detail.announcements"
@@ -422,13 +422,11 @@ const source = computed(() => providers[props.detail._data_source?.sections?.[ta
 
 .filing-list { max-height: 280px; overflow: auto; }
 .filing-list .ui-tag { flex-shrink: 0; }
-.event-list,
 .announcement-list {
   display: flex;
   flex-direction: column;
 }
 
-.event-row,
 .announcement-item {
   display: flex;
   align-items: center;

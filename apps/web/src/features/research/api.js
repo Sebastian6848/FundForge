@@ -9,3 +9,6 @@ export const researchAPI = {
     return api.get('/research/' + section, { params: { limit: section === 'etf-tracking' ? 80 : 20 }, signal, timeout: 45000 })
   }
 }
+
+export const getSeries = (group, code, signal) =>
+  api.get('/research/series/' + group, { params: { code }, signal, timeout: 18000 })

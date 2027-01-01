@@ -1,10 +1,10 @@
 <template>
   <UiCard
     title="资产配置"
-    :meta="assetAllocation?.categories?.length ? `${assetAllocation.categories.length} 期` : ''"
+    :meta="viewMode === 'table' ? '' : assetAllocation?.categories?.length ? `${assetAllocation.categories.length} 期` : ''"
     :expandable="expandable"
     :expanded="isExpanded"
-    @expand="$emit('expand')"
+    @expand="$emit('expand', viewMode)"
   >
     <template #actions>
       <span v-if="hasLeverage" class="leverage-tag">占比超 100%</span>
@@ -19,22 +19,7 @@
     <div v-if="hasData" class="alloc-body">
       <div v-show="viewMode === 'chart'" ref="chartEl" class="alloc-chart"></div>
       <div v-show="viewMode === 'table'" class="table-wrap">
-        <table class="ui-data-table">
-          <thead>
-            <tr>
-              <th>报告期</th>
-              <th v-for="s in series" :key="s.name" class="text-right">{{ s.name }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="(cat, idx) in tableRows" :key="cat.period">
-              <td>{{ cat.period }}</td>
-              <td v-for="s in series" :key="s.name" class="text-right">
-                {{ formatValue(s.data[cat.idx], s.name) }}
-              </td>
-            </tr>
-          </tbody>
-        </table>
+        <DetailTable title="资产配置" v-bind="history" />
       </div>
     </div>
     <div v-else class="empty-wrap">暂无资产配置数据</div>
@@ -42,6 +27,8 @@
 </template>
 
 <script>
+import { historyTable } from './history'
+import DetailTable from '../../../../shared/tables/DetailTable.vue'
 import { escapeHtml } from '../../../../shared/content'
 import { ref, computed } from 'vue'
 import UiCard from '../../../../shared/components/UiCard.vue'
@@ -59,16 +46,17 @@ import {
 
 export default {
   name: 'FundAssetAllocation',
-  components: { UiCard, SegmentedControl },
+  components: { DetailTable, UiCard, SegmentedControl },
   emits: ['expand'],
   props: {
+    initialView: String,
     assetAllocation: { type: Object, default: () => ({}) },
     expandable: { type: Boolean, default: false },
     isExpanded: { type: Boolean, default: false }
   },
   setup(props) {
     const chartEl = ref(null)
-    const viewMode = ref('chart')
+    const viewMode = ref(props.initialView || 'chart')
     const viewModes = [
       { label: '图表', value: 'chart' },
       { label: '明细', value: 'table' }
@@ -124,14 +112,7 @@ export default {
     const hasData = computed(() => categories.value.length > 0 && series.value.length > 0)
     const hasLeverage = computed(() => processedAllocation.value.hasLeverage)
 
-    const tableRows = computed(() =>
-      categories.value.map((period, idx) => ({ period, idx })).reverse()
-    )
-
-    const formatValue = (value, name) => {
-      if (value === null || value === undefined) return '--'
-      return name === '净资产' ? `${value}亿` : `${value}%`
-    }
+    const history = computed(() => historyTable(categories.value, series.value, false))
 
     const buildOption = (dark) => {
       if (!hasData.value) return null
@@ -230,8 +211,7 @@ export default {
       series,
       hasData,
       hasLeverage,
-      tableRows,
-      formatValue
+      history
     }
   }
 }

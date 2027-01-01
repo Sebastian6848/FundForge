@@ -3,7 +3,7 @@
     <div class="row">
       <div class="identity">
         <h3>财务报表</h3>
-        <span class="meta">{{ source(report.response.value?.source) }}</span>
+        <span v-if="view !== 'table'" class="meta">{{ source(report.response.value?.source) }}</span>
       </div>
       <div class="tools">
         <SegmentedControl v-model="period" :items="periods" aria-label="报表周期" />
@@ -21,46 +21,34 @@
           {{ label }}
         </button>
       </div>
-      <span v-if="rows.length">金额单位：亿 {{ rows[0].currency }} · 每股指标除外</span>
+      <span v-if="view === 'ratio'">{{ section === 'cash_flow' ? '单位 % · 支出取绝对值，仅计算经营现金流为正的期间' : '单位 % · 分母非正或数据缺失时留空' }}</span>
+      <span v-else-if="rows.length">金额单位：亿 {{ view === 'table' ? '（逐期币种）' : rows[0].currency }} · 每股指标除外</span>
     </div>
     <DataStatus :resource="report" />
     <template v-if="rows.length">
       <div
-        v-show="view === 'chart'"
+        v-show="view !== 'table' && (view !== 'ratio' || trends.length)"
         ref="plot"
         class="report-plot"
         role="img"
         :aria-label="labels[section] + '主要指标趋势'"
       ></div>
-      <div v-if="view === 'table'" class="scroll">
-        <table class="ui-data-table">
-          <thead>
-            <tr>
-              <th>报告期末</th>
-              <th v-for="r in rows" :key="r.period_end">{{ r.period_end }}<br />{{ r.currency }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="[key, label] of fields" :key="key">
-              <td>{{ label }}</td>
-              <td v-for="r in rows" :key="r.period_end" :title="String(r[section][key] ?? '')">
-                {{ amount(r[section][key], key) }}
-              </td>
-            </tr>
-            <tr>
-              <td>披露日期</td>
-              <td v-for="r in rows" :key="r.period_end">{{ r.reported_at || '—' }}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+      <p v-if="section === 'cash_flow' && view !== 'ratio' && view !== 'table'" class="meta">来源缺少自由现金流时，使用经营现金流减去资本支出绝对值。</p>
+      <p v-if="view === 'ratio' && section === 'income' && trends.some(line => line.name === '毛利率')" class="meta">
+        毛利润缺失时，用营业收入减营业成本计算毛利率。
+      </p>
+      <p v-if="view === 'ratio' && !trends.length" class="status">该报表缺少计算比率所需的数据</p>
+      <DetailTable v-if="view==='table'" :key="section+period" :title="labels[section]" :rows="details"
+        :columns="columns" :primary="fields[0]?.[0]" group="currency" :priority="[fields[0]?.[0], 'currency', 'net_income', 'growth']" />
     </template>
   </section>
 </template>
 <script setup>
+import DetailTable from '../../shared/tables/DetailTable.vue'
 import { computed, ref } from 'vue'
 import { useEChart, getChartPalette, baseTooltip } from '../../shared/chartTheme'
 import SegmentedControl from '../../shared/components/SegmentedControl.vue'
+import { ratios, annualChange } from './ratios'
 import DataStatus from './DataStatus.vue'
 import { useStockData, source, choices, fmt, price } from './api'
 
@@ -111,19 +99,35 @@ const periods = choices({
   quarterly: '单季',
   ...(/^(?:sh|sz|bj|hk)?\d{4,6}(?:\.(?:sh|ss|sz|bj|hk))?$/i.test(props.code) ? { ytd: '年内累计' } : {})
 })
-const views = choices({ chart: '图表', table: '明细' })
+const views = choices({ chart: '图表', ratio: '比率趋势', table: '明细' })
 const report = useStockData(props, 'financials', () => ({
   period: period.value,
   statement: section.value,
   limit: 8
 }))
 const rows = computed(() => report.response.value?.data || [])
+const trends = computed(() => ratios([...rows.value].reverse(), section.value))
 const fields = computed(() =>
   Object.entries(metrics[section.value]).filter(([k]) =>
     rows.value.some((r) => r[section.value]?.[k] != null)
   )
 )
 const amount = (n, key) => (n == null ? '—' : key.endsWith('eps') ? price(n) : fmt(n / 1e8))
+const growth = computed(() => annualChange(rows.value,section.value,fields.value[0]?.[0]))
+const hasGrowth = computed(() => growth.value.some(Number.isFinite))
+const details = computed(()=>rows.value.map((r,i)=>({
+  growth:growth.value[i], period_end:r.period_end, currency:r.currency, reported_at:r.reported_at, ...r[section.value],
+  ...Object.fromEntries(trends.value.map(line=>[line.name,line.data[rows.value.length-1-i]]))
+})))
+const columns = computed(()=>[
+  ['period_end','报告期末'],['currency','币种'],
+  ...fields.value.slice(0,1).map(([key,label])=>[key,label,n=>amount(n,key)]),
+  ...(hasGrowth.value?[[ 'growth', fields.value[0][1]+'同比','heat']]:[]),
+  ...fields.value.slice(1,3).map(([key,label])=>[key,label,n=>amount(n,key)]),
+  ...trends.value.map(line=>[line.name,line.name,'ratio']),
+  ...fields.value.slice(3).map(([key,label])=>[key,label,n=>amount(n,key)]),
+  ['reported_at','披露日期']
+])
 useEChart(
   plot,
   (dark) => {
@@ -131,7 +135,8 @@ useEChart(
     const data = [...rows.value].reverse()
     if (!data.length) return null
     const mixed = new Set(data.map((r) => r.currency)).size > 1
-    if (mixed)
+    const ratio = view.value === 'ratio'
+    if (mixed && !ratio)
       return {
         title: {
           text: '报告币种有变化，请切换明细逐期查阅',
@@ -140,9 +145,9 @@ useEChart(
       }
     return {
       animation: false,
-      color: [p.primary, p.primaryLight, p.secondary],
-      tooltip: baseTooltip(dark, { valueFormatter: (n) => fmt(n) + ' 亿 ' + data[0].currency }),
-      legend: { top: 4, textStyle: { color: p.textSecondary }, itemWidth: 12, itemHeight: 10 },
+      color: [p.primary, p.warning, p.down, p.secondary],
+      tooltip: baseTooltip(dark, { valueFormatter: (n) => fmt(n) + (ratio ? '%' : ' 亿 ' + data[0].currency) }),
+      legend: { type: 'scroll', top: 4, textStyle: { color: p.textSecondary }, itemWidth: 12, itemHeight: 10 },
       grid: { top: 45, left: 8, right: 12, bottom: 10, containLabel: true },
       xAxis: {
         type: 'category',
@@ -155,9 +160,11 @@ useEChart(
         axisLabel: { color: p.textSecondary },
         splitLine: { lineStyle: { color: p.splitLine } }
       },
-      series: fields.value
+      series: ratio ? trends.value.map(line => ({
+        ...line, type: 'line', symbolSize: 7
+      })) : fields.value
         .filter(([k]) => !k.endsWith('eps'))
-        .slice(0, 3)
+        .slice(0, section.value === 'cash_flow' ? 5 : 3)
         .map(([key, name]) => ({
           type: 'bar',
           name,

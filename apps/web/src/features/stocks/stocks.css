@@ -174,47 +174,7 @@
 .equity .report-plot {
   height: 255px;
 }
-.equity .scroll {
-  overflow: auto;
-  margin-top: 12px;
-}
-.equity .dividend-table {
-  max-height: 440px;
-}
-.equity .ui-data-table :is(th, td) {
-  text-align: right;
-  white-space: nowrap;
-}
-.equity .ui-data-table :is(th, td):first-child {
-  text-align: left;
-  position: sticky;
-  left: 0;
-  background: var(--bg-surface);
-}
-.equity .ui-data-table th:first-child {
-  background: var(--bg-subtle);
-  z-index: 2;
-}
-.equity .ui-data-table td.ui-text-up {
-  color: var(--up);
-}
-.equity .ui-data-table td.ui-text-down {
-  color: var(--down);
-}
-.equity .cash {
-  display: block;
-  position: relative;
-  padding: 3px 4px;
-}
-.equity .cash::before {
-  content: '';
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: var(--share);
-  background: var(--accent);
-  opacity: 0.1;
-  border-radius: 3px;
-}
+.equity .detail-grid { margin: 12px 0; }
 .equity details {
   margin-top: 14px;
   color: var(--text-secondary);

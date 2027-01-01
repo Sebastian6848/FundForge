@@ -1,4 +1,5 @@
 <script setup>
+import DetailTable from '../../../../shared/tables/DetailTable.vue'
 import { computed, ref, shallowRef, watch } from 'vue'
 import UiCard from '../../../../shared/components/UiCard.vue'
 import { fundAPI } from '../../api'
@@ -52,7 +53,11 @@ const metrics = computed(() => {
   const sort = period.value === 'ytd' ? 'ytd' : 'return' + period.value
   return [sort, ...Object.keys(columns).filter(key => key !== sort)].map(key => [key, columns[key]])
 })
-const percent = value => value == null ? '—' : (value > 0 ? '+' : '') + value.toFixed(2) + '%'
+const tableColumns = computed(() => {
+  const returns = [...metrics.value, ['sinceInception', '成立以来']].map(([key, label]) => [key,label,'heat'])
+  return [['name','排名 / 基金','identity'], returns[0], ['nav','单位净值','nav'], ['navDate','净值日'],
+    ['cumulative_nav','累计净值','nav'], ...returns.slice(1)]
+})
 </script>
 
 <template>
@@ -69,61 +74,13 @@ const percent = value => value == null ? '—' : (value > 0 ? '+' : '') + value.
       暂无排行数据 <button class="ui-btn" @click="retry++">重试</button>
     </div>
     <template v-else>
-      <p>{{ board.source === 'ths' ? '同花顺' : '天天基金' }} · {{ group[2] }} · 共 {{ board.total_count }} 条 · 按{{ periods[period] }}收益率展示前 {{ board.data.length }} 名 · A/C 等份额分列</p>
-      <div class="peer-table" :class="{ expanded: isExpanded }">
-        <table class="ui-data-table">
-          <thead><tr>
-            <th>排名 / 基金名称</th>
-            <th>{{ metrics[0][1] }} ↓</th>
-            <th>单位净值</th><th>净值日</th>
-            <th v-for="[key, label] in metrics.slice(1)" :key="key">{{ label }}</th>
-          </tr></thead>
-          <tbody>
-            <tr v-for="row in board.data" :key="row.code" :class="{ current: row.code === info.fund_code }"
-              @click="$emit('fund-select', row.code)">
-              <td><button type="button" :title="row.name">
-                <b>{{ row.rank }}</b><span>{{ row.name }}<small>{{ row.code }} {{ row.code === info.fund_code ? '· 当前基金' : '' }}</small></span>
-              </button></td>
-              <template v-for="([key], index) in metrics" :key="key">
-                <td :class="{ gain: row[key] > 0, loss: row[key] < 0 }"><span>{{ percent(row[key]) }}</span></td>
-                <template v-if="!index">
-                  <td><span>{{ row.nav?.toFixed(4) ?? '—' }}</span></td><td><span>{{ row.navDate || '—' }}</span></td>
-                </template>
-              </template>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+      <DetailTable title="同类涨幅榜" :rows="board.data" :columns="tableColumns"
+        :primary="metrics[0][0]" :priority="[metrics[0][0], 'nav', 'daily_return', 'return1y']" :sort-key="metrics[0][0]" :current="info.fund_code"
+        interactive @select="$emit('fund-select', $event.code)" />
     </template>
   </UiCard>
 </template>
 
 <style scoped>
-.status, p { color: var(--text-secondary); font-size: 12px; margin: 0 0 12px; }
-.peer-table { overflow: auto; max-height: 465px; }
-.expanded { max-height: none; }
-th, td { text-align: right; white-space: nowrap; }
-th:first-child, td:first-child { position: sticky; left: 0; text-align: left; }
-th:first-child { z-index: 2; }
-td:first-child { background: var(--bg-surface); }
-tbody tr { cursor: pointer; }
-tbody tr:is(:hover, :focus-within, .current) td:not(:nth-child(2)) { background-color: var(--bg-subtle); }
-:is(td, th):nth-child(2) {
-  font-weight: 700;
-  background-color: var(--bg-surface);
-  background-image: linear-gradient(var(--accent-soft), var(--accent-soft));
-}
-td > * { display: inline-block; transform-origin: right center; transition: transform 140ms ease; }
-td > button { transform-origin: left center; }
-tbody tr:is(:hover, :focus-within, .current) td > * { transform: scale(1.055); }
-@media (prefers-reduced-motion: reduce) {
-  td > * { transition: none; }
-}
-td.gain { color: var(--up); }
-td.loss { color: var(--down); }
-td button { background: transparent; border: 0; padding: 0; font: inherit; display: flex; align-items: center; text-align: left; color: inherit; font-weight: 600; cursor: pointer; }
-b { width: 28px; color: var(--text-tertiary); }
-tr:nth-child(-n+3) b { color: var(--accent); }
-button span { max-width: clamp(120px, 18vw, 270px); overflow: hidden; text-overflow: ellipsis; }
-small { display: block; color: var(--text-tertiary); font-weight: 400; margin-top: 2px; }
+.status { color: var(--text-secondary); font-size: 12px; margin: 0 0 12px; }
 </style>

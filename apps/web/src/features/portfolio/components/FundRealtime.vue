@@ -32,7 +32,7 @@
       <div class="overview-grid" v-if="hasHoldings && !missingPrice">
         <div class="overview-cell purple">
           <div class="cell-label">总市值</div>
-          <div class="cell-val">¥{{ totalAsset.toFixed(2) }}</div>
+          <div class="cell-val">¥{{ formatMoney(totalAsset) }}</div>
         </div>
         <div class="overview-cell">
           <div class="cell-label">总成本</div>
@@ -40,7 +40,7 @@
         </div>
         <div class="overview-cell">
           <div class="cell-label">总收益</div>
-          <div class="cell-val" :class="profitTotalClass">{{ totalProfitTotal >= 0 ? '+' : '' }}¥{{ totalProfitTotal.toFixed(2) }}</div>
+          <div class="cell-val" :class="profitTotalClass">{{ totalProfitTotal >= 0 ? '+' : '' }}¥{{ formatMoney(totalProfitTotal) }}</div>
         </div>
         <div class="overview-cell">
           <div class="cell-label">持仓收益率</div>
@@ -48,11 +48,11 @@
         </div>
         <div class="overview-cell">
           <div class="cell-label">今日盈亏</div>
-          <div class="cell-val" :class="profitTodayClass">{{ totalProfitToday >= 0 ? '+' : '' }}¥{{ totalProfitToday.toFixed(2) }}</div>
+          <div class="cell-val" :class="profitTodayClass">{{ dailyPending ? '待更新' : signedMoney(totalProfitToday) }}</div>
         </div>
         <div class="overview-cell">
           <div class="cell-label">今日涨跌幅</div>
-          <div class="cell-val" :class="profitTodayClass">{{ todayReturnRate >= 0 ? '+' : '' }}{{ todayReturnRate.toFixed(2) }}%</div>
+          <div class="cell-val" :class="profitTodayClass">{{ dailyPending ? '待更新' : formatChange(todayReturnRate) }}</div>
         </div>
       </div>
       <div v-else class="overview-grid empty-hint">{{ missingPrice ? '等待净值' : '暂未设置持仓' }}</div>
@@ -140,17 +140,17 @@
             </select>
           </div>
         </div>
-        <div v-if="!Number(fund.dwjz)" class="c-hero">暂无公布净值</div>
+        <div v-if="!getCurrentPrice(fund)" class="c-hero">暂无公布净值</div>
         <template v-else>
         <div class="c-hero">
           <div class="hero-metric">
-            <div class="hero-chip" :class="getChangeClass(fund.gszzl)">{{ formatChange(fund.gszzl) }}</div>
+            <div class="hero-chip" :class="getChangeClass(fund.gszzl)">{{ fund.gszzl == null ? '待更新' : formatChange(fund.gszzl) }}</div>
             <div class="hero-label">{{ getPriceStatusLabel(fund) }}涨跌</div>
             <div class="hero-sub">单位净值 {{ formatPrice(fund.dwjz) }}</div>
           </div>
           <div class="hero-metric" v-if="holdings[fund.code]">
             <div class="hero-chip" :class="getHoldingProfitTodayClass(fund)">
-              {{ getHoldingProfitToday(fund) >= 0 ? '+' : '' }}¥{{ getHoldingProfitToday(fund).toFixed(2) }}
+              {{ signedMoney(getHoldingProfitToday(fund)) }}
             </div>
             <div class="hero-label">{{ getPriceStatusLabel(fund) }}盈亏</div>
             <div class="hero-sub">{{ hasFreshEstimate(fund) ? '估算值' : '最新净值' }} {{ formatGsz(fund) }}</div>
@@ -179,16 +179,16 @@
             </div>
             <div class="grid-box">
               <div class="g-label">当前市值</div>
-              <div class="g-val">¥{{ getHoldingEstimatedAmount(fund).toFixed(2) }}</div>
+              <div class="g-val">¥{{ formatMoney(getHoldingEstimatedAmount(fund)) }}</div>
             </div>
             <div class="grid-box">
               <div class="g-label" title="按最新公布净值计算">公布市值</div>
-              <div class="g-val">¥{{ getHoldingAmount(fund).toFixed(2) }}</div>
+              <div class="g-val">{{ fund.dwjz ? '¥' + formatMoney(getHoldingAmount(fund)) : '—' }}</div>
             </div>
             <div class="grid-box">
               <div class="g-label">收益金额</div>
               <div class="g-val" :class="getHoldingProfitTotalClass(fund)">
-                {{ getHoldingProfitTotal(fund) >= 0 ? '+' : '' }}¥{{ getHoldingProfitTotal(fund).toFixed(2) }}
+                {{ getHoldingProfitTotal(fund) >= 0 ? '+' : '' }}¥{{ formatMoney(getHoldingProfitTotal(fund)) }}
               </div>
             </div>
             <div class="grid-box">
@@ -452,7 +452,7 @@
 <script setup>
 import { tradingDate } from '../../../shared/dates.js'
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
-import { loadFundQuote } from '../api'
+import { loadFundHistory, loadFundQuote } from '../api'
 import { formatPrice, formatUnits as formatShare, calculatePosition, fundPositions, holdingReturn } from '../positions'
 import FundTrend from './realtime/FundTrend.vue'
 import { useFundGroups } from './realtime/useFundGroups'
@@ -460,11 +460,11 @@ import { useFundSearch } from './realtime/useFundSearch'
 import { useLedgerBackup } from './realtime/useLedgerBackup'
 import { useTrades } from './realtime/useTrades'
 import {
-  hasFreshEstimate, getCurrentPrice, getLatestPublishedPrice, mapFundDetailToRealtime,
+  hasFreshEstimate, getCurrentPrice, getLatestPublishedPrice, applyFundQuote,
   hasExactNavForDate
 } from './realtime/quotes'
 
-const props = defineProps({ transactions: Array, write: Function, book: { type: Object, required: true }, saveBook: { type: Function, required: true } })
+const props = defineProps({ positions: Array, transactions: Array, write: Function, book: { type: Object, required: true }, saveBook: { type: Function, required: true } })
 const emit = defineEmits(['view-detail', 'add', 'refresh'])
 const prefix = 'ledger:' + props.book.id + ':'
 const storage = {
@@ -475,7 +475,7 @@ let disposed = false
 const funds = ref([])
 const holdings = ref({})  // { code: { share, cost } }
 const refreshing = ref(false)
-const refreshMs = ref(180000)
+const refreshMs = ref(60000)
 const nowTime = ref('--:--')
 const sortBy = ref('changeDesc')
 const activeTab = ref('all')
@@ -500,14 +500,33 @@ const commit = async (next, list = funds.value, action, entries) => {
   return true
 }
 // 通过后端接口获取基金数据
-const fetchFundData = async code => mapFundDetailToRealtime(await loadFundQuote(code), code)
+const positionMap = computed(() => new Map(
+  (props.positions || []).filter(row => row.kind === 'fund').map(row => [row.code, row])
+))
+const quotedFunds = computed(() => funds.value.map(fund => holdings.value[fund.code]
+  ? applyFundQuote(fund, positionMap.value.get(fund.code)?.fund_quote)
+  : fund))
+
+const fetchFundData = async (code, name) => {
+  const existing = funds.value.find(f => f.code === code)
+  const latest = existing?.netWorthTrend?.at(-1)?.date
+  const [history, quote] = await Promise.all([
+    latest === tradingDate() ? existing.netWorthTrend : loadFundHistory(code).catch(() => null),
+    holdings.value[code] ? null : loadFundQuote(code)
+  ])
+  return applyFundQuote({
+    code,
+    name: name || existing?.name || code,
+    netWorthTrend: history || existing?.netWorthTrend || []
+  }, quote)
+}
 
 const {
   todayDate, holdingModal, tradeForm, pendingTxns, tradeRecords, tradeHistoryModal, showPending,
   getFundTradeRecords, getTradeStatusText, openTradeModal, openTradeHistory, closeTradeHistory,
   closeHoldingModal, getTradeNav, getTradeResultShares, canSubmitTrade, submitButtonText,
   saveTrade, cancelPendingTxn, settlePendingTxnsIfReady, settling
-} = useTrades(props, funds, holdings, write)
+} = useTrades(props, quotedFunds, holdings, write)
 
 const metricBySort = (fund, key) => {
   if (key === 'todayProfitDesc' || key === 'todayProfitAsc') return getHoldingProfitToday(fund)
@@ -520,7 +539,7 @@ const sortedFunds = computed(() => {
   fundOrder.value.forEach((code, i) => { orderMap[code] = i })
   funds.value.forEach(f => { if (!(f.code in orderMap)) orderMap[f.code] = Infinity })
 
-  const list = [...funds.value]
+  const list = [...quotedFunds.value]
   list.sort((a, b) => {
     const orderDiff = orderMap[a.code] - orderMap[b.code]
     if (orderDiff !== 0) return orderDiff
@@ -583,13 +602,13 @@ const {
   openAddFundModal, closeAddFundModal, isSelected, selectFundForAdd, handleSearchInput, confirmAddFund
 } = useFundSearch(storage, funds, activeTab, refreshing, fundOrder, fetchFundData)
 
-const missingPrice = computed(() => displayFunds.value.some(f => holdings.value[f.code] && !Number(f.dwjz)))
+const missingPrice = computed(() => displayFunds.value.some(f => holdings.value[f.code] && !getCurrentPrice(f)))
 const hasHoldings = computed(() => {
   return displayFunds.value.some(f => holdings.value[f.code] && holdings.value[f.code].share)
 })
 
 const hasRebalanceFunds = computed(() => {
-  return funds.value.some(f => {
+  return quotedFunds.value.some(f => {
     const h = holdings.value[f.code]
     if (!h || !h.share) return false
     const amount = getHoldingEstimatedAmount(f)
@@ -606,14 +625,19 @@ const totalFor = metric => computed(() => displayFunds.value.reduce((sum, fund) 
   holdings.value[fund.code]?.share ? sum + metric(fund) : sum, 0))
 const totalAsset = totalFor(fund => getHoldingEstimatedAmount(fund))
 const totalProfitToday = totalFor(fund => getHoldingProfitToday(fund))
-const totalPreviousAsset = totalFor(fund => holdings.value[fund.code].share * getPreviousPrice(fund))
+const dailyPending = computed(() => displayFunds.value.some(fund =>
+  holdings.value[fund.code] && getHoldingProfitToday(fund) == null))
+const previousValue = fund =>
+  holdings.value[fund.code].share * (positionMap.value.get(fund.code)?.fund_quote?.previous_nav || 0)
+const totalPreviousAsset = totalFor(previousValue)
+const weightedChange = totalFor(fund => previousValue(fund) * fund.gszzl)
 const totalProfitTotal = totalFor(fund => getHoldingProfitTotal(fund))
 const totalCost = totalFor(fund => getHoldingCostAmount(fund))
 const totalReturnRate = computed(() => holdingReturn(totalProfitTotal.value, totalCost.value))
 
 const todayReturnRate = computed(() => {
   if (!totalPreviousAsset.value) return 0
-  return (totalProfitToday.value / totalPreviousAsset.value) * 100
+  return weightedChange.value / totalPreviousAsset.value
 })
 
 const getValueClass = (val) => {
@@ -622,7 +646,8 @@ const getValueClass = (val) => {
   return num > 0 ? 'up' : num < 0 ? 'down' : 'flat'
 }
 
-const profitTodayClass = computed(() => getValueClass(totalProfitToday.value))
+const signedMoney = value => value == null ? '待更新' : (value >= 0 ? '+' : '') + '¥' + formatMoney(value)
+const profitTodayClass = computed(() => dailyPending.value ? '' : getValueClass(totalProfitToday.value))
 const profitTotalClass = computed(() => getValueClass(totalProfitTotal.value))
 
 // ==================== 方法 ====================
@@ -642,18 +667,7 @@ const formatChange = (val) => {
   if (isNaN(num)) return '-'
   return (num >= 0 ? '+' : '') + num.toFixed(2) + '%'
 }
-const getPriceStatusLabel = (fund) => hasFreshEstimate(fund) ? '当日估值' : '已更新净值'
-
-const getPreviousPrice = (fund) => {
-  if (hasFreshEstimate(fund)) {
-    const nav = parseFloat(fund?.dwjz)
-    return Number.isFinite(nav) && nav > 0 ? nav : 0
-  }
-  const prev = parseFloat(fund?.prevDwjz)
-  if (Number.isFinite(prev) && prev > 0) return prev
-  const nav = parseFloat(fund?.dwjz)
-  return Number.isFinite(nav) && nav > 0 ? nav : 0
-}
+const getPriceStatusLabel = (fund) => hasFreshEstimate(fund) ? '当日估算' : '当日'
 
 // 持仓金额 = 最新公布净值 × 份额；盘中净值未更新时保持在上一公布净值口径。
 const getHoldingAmount = (fund) => {
@@ -668,24 +682,10 @@ const getHoldingCostAmount = (fund) => {
   return h.share * h.cost
 }
 
-// 估算金额 = 估算净值 × 份额
-const getHoldingEstimatedAmount = (fund) => {
-  const h = holdings.value[fund.code]
-  if (!h || !h.share) return 0
-  const nav = getCurrentPrice(fund)
-  return h.share * nav
-}
-
-// 今日收益 = 份额 × (估算净值 - 上一交易日净值)
-const getHoldingProfitToday = (fund) => {
-  const h = holdings.value[fund.code]
-  if (!h || !h.share) return 0
-  const gsz = getCurrentPrice(fund)
-  const dwjz = getPreviousPrice(fund)
-  return h.share * (gsz - dwjz)
-}
-
-const getHoldingProfitTotal = fund => getHoldingEstimatedAmount(fund) - getHoldingCostAmount(fund)
+// Reuse the ledger valuation, including its decimal arithmetic and quote timestamp.
+const getHoldingEstimatedAmount = fund => positionMap.value.get(fund.code)?.value ?? 0
+const getHoldingProfitToday = fund => positionMap.value.get(fund.code)?.daily_profit ?? null
+const getHoldingProfitTotal = fund => positionMap.value.get(fund.code)?.profit ?? 0
 const getHoldingReturnRate = fund => {
   const principal = getHoldingCostAmount(fund)
   return holdingReturn(getHoldingProfitTotal(fund), principal)
@@ -693,10 +693,9 @@ const getHoldingReturnRate = fund => {
 
 const getHoldingProfitTodayClass = (fund) => getValueClass(getHoldingProfitToday(fund))
 const getHoldingProfitTotalClass = (fund) => getValueClass(getHoldingProfitTotal(fund))
-const formatMoney = (value) => {
-  const num = Number(value)
-  return Number.isFinite(num) ? num.toFixed(2) : '0.00'
-}
+const formatMoney = value => value == null ? '—' : value.toLocaleString('zh-CN', {
+  minimumFractionDigits: 2, maximumFractionDigits: 2
+})
 const openFundDetail = (fund) => {
   emit('view-detail', {
     code: fund.code,
@@ -717,14 +716,14 @@ const refreshAll = async () => {
         updated.push(data)
       } catch (e) {
         console.error(`刷新基金 ${fund.code} 失败`, e)
-        updated.push(fund) // 保留旧数据
+        updated.push(applyFundQuote(fund, null))
       }
     }
 
     if (disposed) return
     const latest = new Map(updated.map(f => [f.code, f]))
     funds.value = funds.value.map(f => latest.get(f.code) || f)
-    storage.setItem('realtime_funds', JSON.stringify(funds.value))
+    storage.setItem('realtime_funds', JSON.stringify(quotedFunds.value))
 
     // 检查挂起交易是否可以结算
     await settlePendingTxnsIfReady()
@@ -739,7 +738,7 @@ const refreshAll = async () => {
 // 删除基金
 const removeFund = (code) => {
   funds.value = funds.value.filter(f => f.code !== code)
-  storage.setItem('realtime_funds', JSON.stringify(funds.value))
+  storage.setItem('realtime_funds', JSON.stringify(quotedFunds.value))
   fundOrder.value = fundOrder.value.filter(c => c !== code)
   storage.setItem('realtime_fund_order', JSON.stringify(fundOrder.value))
   if (fundGroupMap.value[code]) {
@@ -798,13 +797,17 @@ const updateNowTime = () => {
 const startRefreshTimer = () => {
   if (refreshTimer.value) clearInterval(refreshTimer.value)
   refreshTimer.value = setInterval(() => {
-    refreshAll()
+    if (!document.hidden) refreshAll()
   }, refreshMs.value)
 }
 
 const { hasLegacy, exportData, importData, importLegacy } = useLedgerBackup({
   funds, holdings, pendingTxns, tradeRecords, fundOrder, portfolioGroups,
   fundGroupMap, commit, storage, refreshAll
+})
+
+watch(positionMap, () => {
+  if (props.positions && !disposed && !refreshing.value) settlePendingTxnsIfReady()
 })
 
 onMounted(() => {
@@ -818,9 +821,9 @@ onMounted(() => {
     const cached = JSON.parse(storage.getItem('realtime_funds') || '[]')
     const byCode = new Map(cached.map(f => [f.code, f]))
     for (const f of funds.value) if (!byCode.has(f.code)) byCode.set(f.code, f)
-    funds.value = [...byCode.values()]
+    funds.value = [...byCode.values()].map(f => applyFundQuote(f, null))
 
-    const savedMs = parseInt(storage.getItem('realtime_refresh_ms') || '180000', 10)
+    const savedMs = parseInt(storage.getItem('realtime_refresh_ms') || '60000', 10)
     if (Number.isFinite(savedMs) && savedMs >= 5000) {
       refreshMs.value = savedMs
     }

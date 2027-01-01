@@ -36,6 +36,14 @@ watch(comparing, active => {
 const period = ref('1m')
 const refresh = ref(0)
 const board = shallowRef(null)
+const breadthLabels = ['≤ −5%', '(−5%, −2%]', '跌不足 2%', '平盘', '涨不足 2%', '[2%, 5%)', '≥ 5%']
+const breadth = computed(() => {
+  const bins = board.value?.breadth
+  if (!bins?.length) return null
+  const down = bins[0] + bins[1] + bins[2]
+  const up = bins[4] + bins[5] + bins[6]
+  return { down, up, flat: bins[3], total: down + bins[3] + up, max: Math.max(1, ...bins) }
+})
 const pending = ref(false)
 const failed = ref(false)
 
@@ -139,6 +147,24 @@ function percent(value) {
           <option v-for="n in [20, 50, 100]" :key="n" :value="n">每页 {{ n }} 只</option>
         </select>
       </div>
+      <figure v-if="breadth" class="breadth">
+        <figcaption>
+          <strong>涨跌分布</strong>
+          <span>已获取 {{ breadth.total }} 只股票行情</span>
+          <div class="breadth-counts">
+            <span class="ui-text-down">下跌 <b>{{ breadth.down }}</b></span>
+            <span>平盘 <b>{{ breadth.flat }}</b></span>
+            <span class="ui-text-up">上涨 <b>{{ breadth.up }}</b></span>
+          </div>
+        </figcaption>
+        <div class="histogram">
+          <div v-for="(n, i) in board.breadth" :key="i" :class="i < 3 ? 'ui-text-down' : i > 3 ? 'ui-text-up' : ''">
+            <b>{{ n }}</b>
+            <i :style="{ '--ratio': n / breadth.max }"></i>
+            <span>{{ breadthLabels[i] }}</span>
+          </div>
+        </div>
+      </figure>
       <small v-if="board?.excluded && exchange !== 'bj'" class="note">沪深有 {{ board.excluded }} 只股票缺少有效行情，暂未计入榜单。</small>
       <small v-if="board?.missing.length" class="note">{{ board.missing.map(key => exchanges[key]).join('、') }}行情暂不可用，榜单仅统计已获取的股票。</small>
     </template>
@@ -177,6 +203,41 @@ function percent(value) {
 </template>
 
 <style scoped>
+.breadth {
+  margin: 0 22px 16px;
+  padding: 12px 16px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-default);
+  border-radius: 10px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  container-type: inline-size;
+}
+.breadth figcaption, .breadth-counts { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.breadth strong { color: var(--text-primary); font-size: 14px; }
+.breadth-counts { margin-left: auto; gap: 18px; }
+.breadth b { font: 600 14px var(--font-num); }
+.histogram { display: grid; grid-template-columns: repeat(7, 1fr); margin-top: 10px; }
+.histogram div { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 3px; }
+.histogram i { width: min(48%, 54px); height: calc(32px * var(--ratio)); background: currentColor; opacity: .8; border-radius: 4px 4px 0 0; }
+.histogram span {
+  width: 100%;
+  margin-top: -3px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-strong);
+  color: var(--text-secondary);
+  text-align: center;
+}
+@container (max-width: 560px) {
+  .breadth figcaption { gap: 6px; justify-content: space-between; }
+  .breadth-counts { width: 100%; justify-content: space-between; gap: 4px; }
+  .histogram { grid-template-columns: 1fr; gap: 4px; border-top: 1px solid var(--border-default); padding-top: 8px; }
+  .histogram div { display: grid; grid-template-columns: 80px 1fr 44px; gap: 6px; }
+  .histogram span { order: -1; margin: 0; padding: 0; border: 0; text-align: left; }
+  .histogram i { width: calc(100% * var(--ratio)); height: 7px; border-radius: 0 4px 4px 0; }
+  .histogram b { order: 1; text-align: right; font-size: 13px; }
+}
+
 .fund-tabs { display: flex; gap: 24px; margin-bottom: 16px; border-bottom: 1px solid var(--border-default); }
 .fund-tabs button { background: transparent; border: none; cursor: pointer; padding: 4px 2px 12px; color: var(--text-secondary); font-size: 15px; font-weight: 600; border-bottom: 2px solid transparent; }
 .fund-tabs button[aria-pressed=true] { color: var(--accent); border-color: currentColor; }
@@ -237,6 +298,7 @@ p { padding: 50px 16px; text-align: center; color: var(--text-secondary); }
 }
 @media (max-width: 680px) {
   header { padding: 14px; }
+  .breadth { margin-inline: 12px; padding: 10px 12px; }
   .venues { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding-inline: 12px; }
   .venues button { padding-inline: 2px; }
   .venues span { display: block; margin: 3px 0 0; }

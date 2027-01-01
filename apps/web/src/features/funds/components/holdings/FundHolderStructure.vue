@@ -1,10 +1,10 @@
 <template>
   <UiCard
     title="持有人结构"
-    :meta="holderStructure?.categories?.length ? `${holderStructure.categories.length} 期` : ''"
+    :meta="viewMode === 'table' ? '' : holderStructure?.categories?.length ? `${holderStructure.categories.length} 期` : ''"
     :expandable="expandable"
     :expanded="isExpanded"
-    @expand="$emit('expand')"
+    @expand="$emit('expand', viewMode)"
   >
     <template #actions>
       <SegmentedControl
@@ -18,24 +18,7 @@
     <div v-if="hasData" class="holder-body">
       <div v-show="viewMode === 'chart'" ref="chartEl" class="holder-chart"></div>
       <div v-show="viewMode === 'table'" class="table-wrap">
-        <table class="ui-data-table">
-          <thead>
-            <tr>
-              <th>时间</th>
-              <th v-for="serie in series" :key="serie.name" class="text-right">
-                {{ formatLegendName(serie.name) }}
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="row in tableRows" :key="row.date">
-              <td>{{ row.date }}</td>
-              <td v-for="serie in series" :key="serie.name" class="text-right">
-                {{ formatValue(serie.data[row.idx]) }}
-              </td>
-            </tr>
-          </tbody>
-        </table>
+        <DetailTable title="持有人结构" v-bind="history" />
       </div>
     </div>
     <div v-else class="empty-wrap">暂无持有人结构数据</div>
@@ -43,6 +26,8 @@
 </template>
 
 <script>
+import { historyTable } from './history'
+import DetailTable from '../../../../shared/tables/DetailTable.vue'
 import { escapeHtml } from '../../../../shared/content'
 import { ref, computed } from 'vue'
 import UiCard from '../../../../shared/components/UiCard.vue'
@@ -60,16 +45,17 @@ import {
 
 export default {
   name: 'FundHolderStructure',
-  components: { UiCard, SegmentedControl },
+  components: { DetailTable, UiCard, SegmentedControl },
   emits: ['expand'],
   props: {
+    initialView: String,
     holderStructure: { type: Object, default: () => ({}) },
     expandable: { type: Boolean, default: false },
     isExpanded: { type: Boolean, default: false }
   },
   setup(props) {
     const chartEl = ref(null)
-    const viewMode = ref('chart')
+    const viewMode = ref(props.initialView || 'chart')
     const viewModes = [
       { label: '图表', value: 'chart' },
       { label: '明细', value: 'table' }
@@ -78,13 +64,9 @@ export default {
     const categories = computed(() => props.holderStructure?.categories || [])
     const series = computed(() => props.holderStructure?.series || [])
     const hasData = computed(() => categories.value.length > 0 && series.value.length > 0)
-    const tableRows = computed(() =>
-      categories.value.map((date, idx) => ({ date, idx })).reverse()
-    )
+    const history = computed(() => historyTable(categories.value, series.value, true))
 
     const formatLegendName = (name) => (name ? name.replace(/比例/g, '') : '')
-    const formatValue = (value) => (value === null || value === undefined ? '--' : `${Number(value).toFixed(2)}%`)
-
     const buildOption = (dark) => {
       if (!hasData.value) return null
       const p = getChartPalette(dark)
@@ -163,9 +145,7 @@ export default {
       viewModes,
       series,
       hasData,
-      tableRows,
-      formatLegendName,
-      formatValue
+      history
     }
   }
 }

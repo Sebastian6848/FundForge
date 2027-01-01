@@ -1,4 +1,4 @@
-import { getDateText, tradingDate } from '../../shared/dates.js'
+import { tradingDate } from '../../shared/dates.js'
 
 // Old backups stored the published NAV as "cost" and tracked profit separately.
 export function restoreHoldings(snapshot) {
@@ -51,21 +51,6 @@ export function navSeries(trend) {
     })
     .filter(Boolean)
     .sort((a, b) => a.date.localeCompare(b.date))
-}
-
-export function publishedNav(detail) {
-  const realtime = detail?.realtime_estimate || {}
-  const trend = Array.isArray(detail?.net_worth_trend) ? detail.net_worth_trend : []
-  const trendNavPoints = navSeries(trend)
-  const latestTrendNav = trendNavPoints[trendNavPoints.length - 1]
-  const realtimeNavDate = getDateText(realtime.net_worth_date)
-  const latestOfficialNav = latestTrendNav && (!realtimeNavDate || latestTrendNav.date >= realtimeNavDate)
-    ? latestTrendNav
-    : null
-  const effectiveNavDate = latestOfficialNav?.date || realtimeNavDate
-  const previousTrendNav = trendNavPoints.filter(p => p.date < effectiveNavDate).at(-1)
-  const price = latestOfficialNav?.nav ?? Number(realtime.net_worth)
-  return { trend, latestOfficialNav, effectiveNavDate, previousTrendNav, price }
 }
 
 export function calculatePosition(amount, profit, price, original) {

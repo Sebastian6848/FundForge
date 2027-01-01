@@ -50,3 +50,10 @@ def market_pulse():
     from fundforge.data.gateway import gateway
 
     return jsonify(gateway.market_pulse())
+
+
+@bp.get('/api/research/series/<group>')
+def research_series(group):
+    from fundforge.data.gateway import gateway
+
+    return jsonify(gateway.research_series(group, request.args.get('code', '')))

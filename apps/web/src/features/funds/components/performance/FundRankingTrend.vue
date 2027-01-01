@@ -4,7 +4,7 @@
     meta="击败同类"
     :expandable="expandable"
     :expanded="isExpanded"
-    @expand="$emit('expand')"
+    @expand="$emit('expand', viewMode)"
   >
     <template #actions>
       <SegmentedControl
@@ -24,24 +24,8 @@
     <div v-if="hasRankingData" class="ranking-body">
       <div v-show="viewMode === 'chart'" ref="rankingChartEl" class="ranking-chart"></div>
       <div v-show="viewMode === 'table'" class="table-wrap">
-        <table class="ui-data-table">
-          <thead>
-            <tr>
-              <th>日期</th>
-              <th class="text-right">排名</th>
-              <th class="text-right">击败同类</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="(item, index) in recentRankings" :key="index">
-              <td>{{ item.dateFormatted }}</td>
-              <td class="text-right">{{ item.rank }}/{{ item.total_funds }}</td>
-              <td class="text-right" :class="getPercentClass(defeatPct(item))">
-                {{ defeatPct(item).toFixed(2) }}%
-              </td>
-            </tr>
-          </tbody>
-        </table>
+        <DetailTable title="同类排名" :rows="rankingRows" primary="defeat" :priority="['defeat', 'rank', 'delta']"
+          :columns="[['date','日期'],['defeat','击败同类','ratio'],['delta','较上期 / 点','delta'],['rank','排名'],['total','同类总数']]" />
       </div>
     </div>
     <div v-else class="empty-wrap">暂无同类排名数据</div>
@@ -49,6 +33,7 @@
 </template>
 
 <script>
+import DetailTable from '../../../../shared/tables/DetailTable.vue'
 import { ref, computed } from 'vue'
 import UiCard from '../../../../shared/components/UiCard.vue'
 import SegmentedControl from '../../../../shared/components/SegmentedControl.vue'
@@ -62,9 +47,10 @@ import {
 
 export default {
   name: 'FundRankingTrend',
-  components: { UiCard, SegmentedControl },
+  components: { DetailTable, UiCard, SegmentedControl },
   emits: ['expand'],
   props: {
+    initialView: String,
     rateInSimilarType: { type: Array, default: () => [] },
     expandable: { type: Boolean, default: false },
     isExpanded: { type: Boolean, default: false }
@@ -72,7 +58,7 @@ export default {
   setup(props) {
     const rankingChartEl = ref(null)
     const selectedRange = ref('1y')
-    const viewMode = ref('chart')
+    const viewMode = ref(props.initialView || 'chart')
 
     const timeRanges = [
       { label: '近1年', value: '1y' },
@@ -121,16 +107,13 @@ export default {
       return combinedData.value.filter(item => item.x >= startDate.getTime())
     })
 
-    const recentRankings = computed(() => filteredData.value.slice(-12).reverse())
-
     const defeatPct = (item) =>
       item?.total_funds ? (item.total_funds - item.rank) * 100 / item.total_funds : 0
 
-    const getPercentClass = (val) => {
-      if (val >= 75) return 'ui-text-up'
-      if (val < 25) return 'ui-text-down'
-      return ''
-    }
+    const rankingRows = computed(() => filteredData.value.map((item,i,list) => ({
+      date:item.dateFormatted, rank:Number(item.rank), total:Number(item.total_funds), defeat:defeatPct(item),
+      delta:i ? defeatPct(item)-defeatPct(list[i-1]) : null
+    })).slice(-120))
 
     const buildOption = (dark) => {
       if (!hasRankingData.value || !filteredData.value.length) return null
@@ -205,9 +188,7 @@ export default {
     return {
       rankingChartEl,
       hasRankingData,
-      recentRankings,
-      defeatPct,
-      getPercentClass,
+      rankingRows,
       timeRanges,
       selectedRange,
       viewModes,

@@ -1,58 +1,24 @@
-import { navSeries, publishedNav } from '../../positions.js'
+import { navSeries } from '../../positions.js'
 import { getDateText, tradingDate } from '../../../../shared/dates.js'
 
-export const hasFreshEstimate = (fund) => {
-  const estimate = Number(fund?.gsz)
-  if (!Number.isFinite(estimate) || estimate <= 0) return false
-  const estimateDate = getDateText(fund?.gztime)
-  const navDate = getDateText(fund?.jzrq)
-  return !!estimateDate && !!navDate && estimateDate > navDate
-}
+export const hasFreshEstimate = fund => !!fund?.gsz
 
-export const getCurrentPrice = (fund) => {
-  const estimate = parseFloat(fund?.gsz)
-  if (hasFreshEstimate(fund) && Number.isFinite(estimate) && estimate > 0) return estimate
-  const nav = parseFloat(fund?.dwjz)
-  return Number.isFinite(nav) && nav > 0 ? nav : 0
-}
+export const getCurrentPrice = fund => fund?.gsz || getLatestPublishedPrice(fund)
 
 export const getLatestPublishedPrice = (fund) => {
   const nav = parseFloat(fund?.dwjz)
   return Number.isFinite(nav) && nav > 0 ? nav : 0
 }
 
-export const mapFundDetailToRealtime = (detail, fallbackCode) => {
-  const realtime = detail?.realtime_estimate || {}
-  const basic = detail?.basic_info || {}
-  const changeNum = Number(realtime.estimate_change ?? NaN)
-  const { trend, latestOfficialNav, effectiveNavDate, previousTrendNav } = publishedNav(detail)
-  const realtimeEstimateDate = getDateText(realtime.estimate_time)
-  const shouldUseEstimateChange = Number(realtime.estimate_value) > 0 && !!realtimeEstimateDate && !!effectiveNavDate && realtimeEstimateDate > effectiveNavDate
-  const estimatedNav = Number(realtime.estimate_value)
-  const baseOfficialNav = latestOfficialNav?.nav ?? Number(realtime.net_worth)
-  const estimateChangeFromNav = shouldUseEstimateChange
-    && Number.isFinite(estimatedNav)
-    && Number.isFinite(baseOfficialNav)
-    && baseOfficialNav > 0
-      ? ((estimatedNav - baseOfficialNav) / baseOfficialNav) * 100
-      : null
-  const officialChange = baseOfficialNav > 0 && previousTrendNav?.nav
-    ? ((baseOfficialNav - previousTrendNav.nav) / previousTrendNav.nav) * 100
-    : null
+// History is only for charts and dated trades. It must never override a live quote.
+export function applyFundQuote(fund, quote) {
   return {
-    code: realtime.fund_code || basic.fund_code || fallbackCode,
-    name: realtime.name || basic.fund_name || fallbackCode,
-    dwjz: latestOfficialNav ? String(latestOfficialNav.nav) : realtime.net_worth,
-    prevDwjz: previousTrendNav?.nav ? String(previousTrendNav.nav) : realtime.net_worth,
-    gsz: realtime.estimate_value,
-    gztime: realtime.estimate_time,
-    jzrq: latestOfficialNav ? latestOfficialNav.date : realtime.net_worth_date,
-    gszzl: shouldUseEstimateChange
-      ? (Number.isFinite(estimateChangeFromNav) ? estimateChangeFromNav : (Number.isFinite(changeNum) ? changeNum : null))
-      : (Number.isFinite(officialChange)
-        ? officialChange
-        : (Number.isFinite(changeNum) ? changeNum : null)),
-    netWorthTrend: trend
+    ...fund,
+    dwjz: quote?.net_worth ?? null,
+    jzrq: quote?.net_worth_date || '',
+    gsz: quote?.estimated ? quote.price : null,
+    gztime: quote?.stamp || '',
+    gszzl: quote?.change_pct ?? null
   }
 }
 

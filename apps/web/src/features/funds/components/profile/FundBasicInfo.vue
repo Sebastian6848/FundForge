@@ -40,7 +40,7 @@
           <span class="quote-label">
             {{ isEstimateFresh ? '盘中估算涨跌' : '日涨跌幅' }}
           </span>
-          <span class="quote-val hero-lg tabular-nums" :class="getChangeClass(isEstimateFresh ? fundInfo.gszzl : fundInfo.actualChange)">
+          <span class="quote-val hero-lg tabular-nums" :class="getChangeClass(fundInfo.gszzl)">
             {{ displayChange }}
           </span>
           <span v-if="!isEstimateFresh && fundInfo.jzrq" class="quote-sub tabular-nums">{{ fundInfo.jzrq }}</span>
@@ -50,7 +50,7 @@
 
         <div class="quote-item">
           <span class="quote-label">单位净值</span>
-          <span class="quote-val tabular-nums">{{ fundInfo.dwjz || '--' }}</span>
+          <span class="quote-val tabular-nums">{{ fundInfo.dwjz?.toFixed(4) ?? '--' }}</span>
           <span class="quote-sub tabular-nums">{{ fundInfo.jzrq || '--' }}</span>
         </div>
 
@@ -59,7 +59,7 @@
           <div class="quote-item">
             <span class="quote-label">估算净值</span>
             <span class="quote-val tabular-nums" :class="getChangeClass(fundInfo.gszzl)">
-              {{ fundInfo.gsz || '--' }}
+              {{ fundInfo.gsz?.toFixed(4) ?? '--' }}
             </span>
             <span class="quote-sub tabular-nums">{{ fundInfo.gztime || '--' }}</span>
           </div>
@@ -142,7 +142,7 @@ export default {
   },
   data() {
     return {
-      fundInfo: null,
+      quote: null,
       loading: false,
       isInWatchlist: false,
       watchlistLoading: false
@@ -150,22 +150,32 @@ export default {
   },
   computed: {
     isEstimateFresh() {
-      if (!this.fundInfo) return false
-      const estimate = parseFloat(this.fundInfo.gsz)
-      if (isNaN(estimate) || estimate <= 0) return false
-      if (!this.fundInfo.gztime || !this.fundInfo.jzrq) return false
-      const extractNorm = (v) => {
-        const s = String(v)
-        const m = s.match(/(\d{4})[-/](\d{1,2})[-/](\d{1,2})/)
-        return m ? `${m[1]}-${String(m[2]).padStart(2, '0')}-${String(m[3]).padStart(2, '0')}` : ''
+      return !!this.quote?.estimated
+    },
+    fundInfo() {
+      const data = this.fundData
+      if (!data) return null
+      const quote = this.quote
+      return {
+        ...data,
+        ...data.basic_info,
+        name: data.basic_info?.fund_name || data.realtime_estimate?.name,
+        fund_rate: data.basic_info?.current_rate,
+        fund_minsg: data.basic_info?.min_subscription_amount,
+        syl_1y: data.performance?.['1_month_return'],
+        syl_3y: data.performance?.['3_month_return'],
+        syl_6y: data.performance?.['6_month_return'],
+        syl_1n: data.performance?.['1_year_return'],
+        dwjz: quote?.net_worth,
+        jzrq: quote?.net_worth_date,
+        gsz: quote?.estimated ? quote.price : null,
+        gszzl: quote?.change_pct,
+        gztime: quote?.estimated ? quote.stamp : null
       }
-      const estDate = extractNorm(this.fundInfo.gztime)
-      const navDate = extractNorm(this.fundInfo.jzrq)
-      return !!estDate && !!navDate && estDate > navDate
     },
     displayChange() {
-      const value = this.isEstimateFresh ? this.fundInfo.gszzl : this.fundInfo.actualChange
-      if (value === null || value === undefined || value === '') return '--'
+      const value = this.fundInfo.gszzl
+      if (value === null || value === undefined || value === '') return '待更新'
       const num = parseFloat(value)
       if (isNaN(num)) return '--'
       return (num > 0 ? '+' : '') + num.toFixed(2) + '%'
@@ -211,23 +221,40 @@ export default {
     }
   },
   watch: {
-    fundData: {
-      immediate: true,
-      handler(newData) {
-        if (newData) {
-          this.processFundData(newData)
-        }
-      }
-    },
     fundCode: {
       immediate: true,
-      handler(newCode) {
-        if (newCode && !this.fundData) {
-          this.fetchFundInfo()
+      handler(code, _, onCleanup) {
+        this.quote = null
+        if (!code) return
+        this.checkWatchlistStatus()
+        const controller = new AbortController()
+        const { signal } = controller
+        let timer
+        const refresh = async () => {
+          if (document.hidden || signal.aborted) return
+          clearTimeout(timer)
+          this.loading = true
+          try {
+            const { data } = await fundAPI.getFundQuote(code, signal)
+            if (!signal.aborted) this.quote = data
+          } catch {
+            if (!signal.aborted) this.quote = null
+          } finally {
+            if (!signal.aborted) {
+              this.loading = false
+              timer = setTimeout(refresh, 60000)
+            }
+          }
         }
-        if (newCode) {
-          this.checkWatchlistStatus()
-        }
+        const resume = () => { if (!this.loading) refresh() }
+        document.addEventListener('visibilitychange', resume)
+        onCleanup(() => {
+          controller.abort()
+          clearTimeout(timer)
+          document.removeEventListener('visibilitychange', resume)
+        })
+        this.loading = false
+        refresh()
       }
     }
   },
@@ -258,7 +285,7 @@ export default {
             net_worth: this.fundInfo?.dwjz,
             net_worth_date: this.fundInfo?.jzrq,
             estimate_value: this.fundInfo?.gsz,
-            estimate_change: this.fundInfo?.gszzl,
+            estimate_change: this.isEstimateFresh ? this.fundInfo.gszzl : null,
             estimate_time: this.fundInfo?.gztime
           })
           this.isInWatchlist = true
@@ -271,78 +298,6 @@ export default {
         }
       } finally {
         this.watchlistLoading = false
-      }
-    },
-
-    processFundData(data) {
-      const realtime = data.realtime_estimate || {}
-      let actualChange = null
-      const trend = data.net_worth_trend || []
-      if (trend.length >= 2) {
-        const latest = parseFloat(trend[trend.length - 1]?.net_worth)
-        const previous = parseFloat(trend[trend.length - 2]?.net_worth)
-        if (latest > 0 && previous > 0) {
-          actualChange = ((latest - previous) / previous) * 100
-        }
-      }
-
-      const extractDate = (value) => {
-        const s = String(value || '')
-        const matched = s.match(/(\d{4})[-/](\d{1,2})[-/](\d{1,2})/)
-        return matched
-          ? `${matched[1]}-${String(matched[2]).padStart(2, '0')}-${String(matched[3]).padStart(2, '0')}`
-          : ''
-      }
-      const estimateDate = extractDate(realtime.estimate_time)
-      const trendLatest = Array.isArray(data.net_worth_trend) && data.net_worth_trend.length
-        ? data.net_worth_trend[data.net_worth_trend.length - 1]
-        : null
-      const trendLatestDate = extractDate(trendLatest?.date)
-      const realtimeNavDate = extractDate(realtime.net_worth_date)
-      const useTrendOfficial = trendLatest
-        && trendLatest.net_worth !== undefined
-        && trendLatest.net_worth !== null
-        && trendLatestDate
-        && (!realtimeNavDate || trendLatestDate >= realtimeNavDate)
-      const officialNavValue = useTrendOfficial ? trendLatest.net_worth : realtime.net_worth
-      const officialNavDate = useTrendOfficial ? trendLatest.date : realtime.net_worth_date
-      const navDate = extractDate(officialNavDate)
-      const estimateNav = parseFloat(realtime.estimate_value)
-      const officialNav = parseFloat(officialNavValue)
-      let estimateChange = realtime.estimate_change
-      if (estimateDate && navDate && estimateDate > navDate && estimateNav > 0 && officialNav > 0) {
-        estimateChange = ((estimateNav - officialNav) / officialNav) * 100
-      }
-
-      this.fundInfo = {
-        ...data,
-        ...data.basic_info,
-        name: data.basic_info?.fund_name || realtime.name,
-        fund_rate: data.basic_info?.current_rate,
-        fund_minsg: data.basic_info?.min_subscription_amount,
-        syl_1y: data.performance?.['1_month_return'],
-        syl_3y: data.performance?.['3_month_return'],
-        syl_6y: data.performance?.['6_month_return'],
-        syl_1n: data.performance?.['1_year_return'],
-        dwjz: officialNavValue,
-        jzrq: officialNavDate,
-        gsz: realtime.estimate_value,
-        gszzl: estimateChange,
-        gztime: realtime.estimate_time,
-        actualChange
-      }
-    },
-
-    async fetchFundInfo() {
-      this.loading = true
-      try {
-        const response = await fundAPI.getFundDetail(this.fundCode)
-        this.processFundData(response.data)
-      } catch (error) {
-        console.error('获取基金信息失败:', error)
-        this.fundInfo = null
-      } finally {
-        this.loading = false
       }
     },
 

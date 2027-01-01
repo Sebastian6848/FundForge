@@ -1,10 +1,10 @@
 <template>
   <UiCard
-    title="申购赎回情况"
-    :meta="subscriptionRedemption?.categories?.length ? `亿份 · ${subscriptionRedemption.categories.length} 期` : ''"
+    title="申赎与份额变化"
+    :meta="viewMode === 'table' ? '亿份' : subscriptionRedemption?.categories?.length ? `亿份 · ${subscriptionRedemption.categories.length} 期` : ''"
     :expandable="expandable"
     :expanded="isExpanded"
-    @expand="$emit('expand')"
+    @expand="$emit('expand', viewMode)"
   >
     <template #actions>
       <SegmentedControl
@@ -16,30 +16,10 @@
     </template>
 
     <div v-if="hasRedemptionData" class="sub-body">
-      <div v-show="viewMode === 'chart'" ref="chartEl" class="sub-chart"></div>
+      <div v-show="viewMode !== 'table'" ref="chartEl" class="sub-chart"></div>
       <div v-show="viewMode === 'table'" class="table-wrap">
-        <table class="ui-data-table">
-          <thead>
-            <tr>
-              <th>日期</th>
-              <th class="text-right">期间申购</th>
-              <th class="text-right">期间赎回</th>
-              <th class="text-right">净申购</th>
-              <th class="text-right">总份额</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="item in tableData" :key="item.date">
-              <td>{{ item.date }}</td>
-              <td class="text-right ui-text-up">{{ item.buy }}</td>
-              <td class="text-right ui-text-down">{{ item.sell }}</td>
-              <td class="text-right" :class="{ 'ui-text-up': item.netBuy > 0, 'ui-text-down': item.netBuy < 0 }">
-                {{ item.netBuy }}
-              </td>
-              <td class="text-right">{{ item.total }}</td>
-            </tr>
-          </tbody>
-        </table>
+        <DetailTable title="申赎与份额" :rows="tableData" primary="total" :priority="['total', 'netBuy', 'delta']"
+          :columns="[['date','报告期'],['total','总份额','number'],['delta','较上期','delta'],['netBuy','净申购','delta'],['buy','期间申购','number'],['sell','期间赎回','number']]" />
       </div>
     </div>
     <div v-else class="empty-wrap">暂无申购赎回数据</div>
@@ -47,6 +27,7 @@
 </template>
 
 <script>
+import DetailTable from '../../../../shared/tables/DetailTable.vue'
 import { ref, computed } from 'vue'
 import UiCard from '../../../../shared/components/UiCard.vue'
 import SegmentedControl from '../../../../shared/components/SegmentedControl.vue'
@@ -63,18 +44,20 @@ import {
 
 export default {
   name: 'FundSubscription',
-  components: { UiCard, SegmentedControl },
+  components: { DetailTable, UiCard, SegmentedControl },
   emits: ['expand'],
   props: {
+    initialView: String,
     subscriptionRedemption: { type: Object, default: () => ({}) },
     expandable: { type: Boolean, default: false },
     isExpanded: { type: Boolean, default: false }
   },
   setup(props) {
     const chartEl = ref(null)
-    const viewMode = ref('chart')
+    const viewMode = ref(props.initialView || 'chart')
     const viewModes = [
       { label: '图表', value: 'chart' },
+      { label: '份额变动', value: 'delta' },
       { label: '明细', value: 'table' }
     ]
 
@@ -83,22 +66,25 @@ export default {
       return Array.isArray(series) && series.length > 0
     })
 
+    const changes = computed(() => {
+      const totals = props.subscriptionRedemption?.series?.find(s => s.name === '总份额')?.data || []
+      return totals.map((n,i) => Number.isFinite(n) && Number.isFinite(totals[i-1])
+        ? Number((n-totals[i-1]).toFixed(4)) : null)
+    })
     const tableData = computed(() => {
       const categories = props.subscriptionRedemption?.categories || []
       const series = props.subscriptionRedemption?.series || []
       const buyData = series.find(s => s.name === '期间申购')?.data || []
       const sellData = series.find(s => s.name === '期间赎回')?.data || []
       const totalData = series.find(s => s.name === '总份额')?.data || []
-      const format = value => value == null ? '—' : Number(value).toFixed(2)
       return categories.map((date, idx) => {
         const buy = buyData[idx]
         const sell = sellData[idx]
         return {
           date,
-          buy: format(buy),
-          sell: format(sell),
-          netBuy: buy == null || sell == null ? '—' : (buy - sell).toFixed(2),
-          total: format(totalData[idx])
+          buy, sell,
+          netBuy: buy == null || sell == null ? null : buy - sell,
+          total: totalData[idx], delta: changes.value[idx]
         }
       }).reverse()
     })
@@ -112,6 +98,7 @@ export default {
       const sellData = series.find(s => s.name === '期间赎回')?.data || []
       const totalData = series.find(s => s.name === '总份额')?.data || []
 
+      const delta = viewMode.value === 'delta'
       return {
         dataZoom: historyZoom(categories.length, dark),
         grid: { left: 8, right: 8, top: 20, bottom: categories.length > 8 ? 50 : 28, containLabel: true },
@@ -119,7 +106,7 @@ export default {
           axisPointer: { type: 'shadow', shadowStyle: { color: p.pointerShadow } }
         }),
         legend: baseLegend(dark, {
-          data: ['期间申购', '期间赎回', '总份额']
+          data: delta ? ['较上期变动','总份额'] : ['期间申购', '期间赎回', '总份额']
         }),
         xAxis: {
           type: 'category',
@@ -143,7 +130,10 @@ export default {
           }
         ],
         series: [
-          {
+          ...(delta ? [{
+            name: '较上期变动', type: 'bar', barMaxWidth: 24,
+            data: changes.value.map(value => ({ value, itemStyle: { color: value < 0 ? p.down : p.up } }))
+          }] : [{
             name: '期间申购',
             type: 'bar',
             data: buyData,
@@ -163,7 +153,7 @@ export default {
               color: p.down,
               borderRadius: flatBarRadius(true)
             }
-          },
+          }]),
           {
             name: '总份额',
             type: 'line',

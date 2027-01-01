@@ -33,6 +33,12 @@
           >较期初收盘 <b :class="tone(change)">{{ change > 0 ? '+' : '' }}{{ pct(change) }}</b></span
         >
       </div>
+      <div v-if="!minute" class="row ranges">
+        <div class="tools">
+          <button v-for="(_,key) in studies" :key="key" :aria-pressed="study===key" @click="study=key">{{ key }}</button>
+        </div>
+        <small v-if="study!=='成交量'">{{ studies[study].join(' / ') }} · {{ study==='布林带'?'20 期 ± 2σ':study==='MACD'?'12 / 26 / 9':'按所选 K 线周期' }}</small>
+      </div>
       <div
         v-show="activeView !== 'table'"
         ref="plot"
@@ -40,41 +46,9 @@
         role="img"
         aria-label="涨跌幅与成交量，可切换明细查看各期数据"
       ></div>
-      <div v-if="activeView === 'table'" class="scroll price-plot">
-        <table v-if="minute" class="ui-data-table">
-          <thead><tr><th>时间</th><th>价格</th><th>分钟成交量（{{ unit }}）</th></tr></thead>
-          <tbody>
-            <tr v-for="r in [...rows].reverse()" :key="r.time">
-              <td>{{ r.time }}</td><td>{{ price(r.price) }}</td><td>{{ fmt(r.volume, 0) }}</td>
-            </tr>
-          </tbody>
-        </table>
-        <table v-else class="ui-data-table">
-          <thead>
-            <tr>
-              <th>日期</th>
-              <th>开盘</th>
-              <th>最高</th>
-              <th>最低</th>
-              <th>收盘</th>
-              <th>成交量（{{ unit }}）</th>
-              <th>成交额</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="r in [...visible].reverse()" :key="r.date">
-              <td>{{ day(r.date) }}</td>
-              <td>{{ price(r.open) }}</td>
-              <td>{{ price(r.high) }}</td>
-              <td>{{ price(r.low) }}</td>
-              <td :class="tone(r.close - r.open)">{{ price(r.close) }}</td>
-              <td>{{ fmt(r.volume, 0) }}</td>
-              <td>{{ compact(r.amount) }}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <div class="row meta">
+      <DetailTable v-if="activeView==='table'" :key="period+adjust" :title="minute?'分时明细':'K 线明细'"
+        :rows="detailRows" :columns="columns" primary="volume" :priority="['close','price','change','volume',...studies[study]]" />
+      <div v-if="activeView !== 'table'" class="row meta">
         <span v-if="minute">1 分钟 · 不复权 · 每分钟刷新，行情可能延迟</span>
         <span v-else>{{ day(visible[0].date) }} 至 {{ day(visible.at(-1).date) }} · {{ visible.length }} 期</span>
         <span
@@ -87,6 +61,7 @@
   </section>
 </template>
 <script setup>
+import DetailTable from '../../shared/tables/DetailTable.vue'
 import { computed, ref, watch } from 'vue'
 import { use } from 'echarts/core'
 import { CandlestickChart } from 'echarts/charts'
@@ -99,6 +74,8 @@ use([CandlestickChart])
 const props = defineProps({ code: String, refresh: Number, previous: Number })
 const domestic = /^(?:(?:sh|sz|bj|hk)?\d{4,6})(?:\.(?:sh|ss|sz|bj|hk))?$/i.test(props.code)
 const volumeTicks = new Intl.NumberFormat('zh-CN', { notation: 'compact', maximumFractionDigits: 1 })
+const study = ref('成交量')
+const studies = { 成交量:[], MA:['MA5','MA10','MA20'], 布林带:['UPPER','MA20','LOWER'], MACD:['DIF','DEA','MACD'], RSI:['RSI14'], ATR:['ATR14'] }
 const plot = ref()
 const period = ref('daily')
 const adjust = ref('qfq')
@@ -115,7 +92,7 @@ const periods = choices({ intraday: '分时', daily: '日K', weekly: '周K', mon
 const views = choices({ candle: '蜡烛', line: '折线', table: '明细' })
 const ranges = { '1m': '1月', '3m': '3月', '6m': '6月', '1y': '1年', all: '全部' }
 const bars = useStockData(props, () => minute.value ? 'intraday' : 'kline',
-  () => minute.value ? {} : { period: period.value, adjust: adjust.value })
+  () => minute.value ? {} : { period: period.value, adjust: adjust.value, technical:1 })
 watch(minute, (enabled, _, cleanup) => {
   if (!enabled) return
   const update = () => {
@@ -128,6 +105,8 @@ watch(minute, (enabled, _, cleanup) => {
     document.removeEventListener('visibilitychange', update)
   })
 })
+const emit = defineEmits(['daily'])
+watch(bars.response, result => emit('daily', result?.period === 'daily' ? result : null))
 const rows = computed(() => bars.response.value?.data || [])
 const unit = computed(() => (mainland(bars.response.value?.symbol) ? '手' : '股'))
 const day = (d) => d.slice(0, 4) + '-' + d.slice(4, 6) + '-' + d.slice(6)
@@ -145,6 +124,17 @@ const baseline = computed(() => minute.value
   ? (props.previous > 0 ? props.previous : visible.value[0]?.price)
   : visible.value[0]?.close)
 const relative = value => baseline.value > 0 && value != null ? (value / baseline.value - 1) * 100 : null
+const columns = computed(() => {
+  const volume = ['volume','成交量 / '+unit.value,n=>fmt(n,0)]
+  if (minute.value) return [['time','时间'],['price','价格',price],['change',props.previous>0?'较昨收':'较首笔','heat'],volume]
+  return [['date','日期'],['close','收盘',price],['change','较期初','heat'],['open','开盘',price],
+    ['high','最高',price],['low','最低',price],volume,['amount','成交额',compact],
+    ...studies[study.value].map(k=>[k,k,price])]
+})
+const detailRows = computed(()=>visible.value.map(row=>({
+  ...row,...row.indicators,date:minute.value?row.date:day(row.date),
+  change:relative(minute.value?row.price:row.close)
+})))
 const change = computed(() => relative(visible.value.at(-1)?.[minute.value ? 'price' : 'close']))
 useEChart(
   plot,
@@ -154,13 +144,17 @@ useEChart(
     if (!data.length) return null
     const intraday = minute.value
     const dates = data.map((r) => intraday ? r.time : day(r.date))
+    const overlay = ['MA','布林带'].includes(study.value)
+    const keys = intraday ? [] : studies[study.value]
+    const volume = !keys.length || overlay
+    const colors = [p.primary,p.warning,p.secondary]
     const volumeColor = (row, i) => {
       if (!intraday) return row.close >= row.open ? p.up : p.down
       if (!i || row.price === data[i - 1].price) return p.textSecondary
       return row.price > data[i - 1].price ? p.up : p.down
     }
     // Anchor both panels to the bottom so resizing preserves the gap between tick labels.
-    const volumeGrid = { height: 60, bottom: 28 }
+    const volumeGrid = { height: volume ? 60 : 90, bottom: 28 }
     const grids = [
       { top: 12, bottom: volumeGrid.height + volumeGrid.bottom + 36 },
       volumeGrid
@@ -179,14 +173,14 @@ useEChart(
       })),
       yAxis: grids.map((_, i) => ({
         type: 'value',
-        scale: !i,
+        scale: !i || !volume,
         gridIndex: i,
         splitNumber: i ? 2 : 5,
-        minInterval: i ? 1 : 0,
+        minInterval: i && volume ? 1 : 0,
         axisLabel: {
           color: p.textSecondary,
           hideOverlap: true,
-          formatter: i ? volumeTicks.format : pct
+          formatter: i ? (volume ? volumeTicks.format : price) : pct
         },
         splitLine: { lineStyle: { color: p.splitLine, type: 'dashed' } }
       })),
@@ -206,7 +200,8 @@ useEChart(
             '收盘  ' + price(r.close),
             '最高  ' + price(r.high),
             '最低  ' + price(r.low),
-            '成交量  ' + compact(r.volume) + unit.value
+            '成交量  ' + compact(r.volume) + unit.value,
+            ...keys.map((k,i) => '<span style="color:' + colors[i] + '">●</span> ' + k + ' ' + price(r.indicators?.[k]))
           ].join('<br>')
         }
       }),
@@ -224,7 +219,12 @@ useEChart(
               data: data.map((r) => [r.open, r.close, r.low, r.high].map(relative)),
               itemStyle: { color: p.up, color0: p.down, borderColor: p.up, borderColor0: p.down }
             },
-        {
+        ...keys.map((name,i) => ({
+          name, type:name==='MACD'?'bar':'line', showSymbol:false, color:colors[i],
+          xAxisIndex:overlay?0:1, yAxisIndex:overlay?0:1,
+          data:data.map(row => overlay ? relative(row.indicators?.[name]) : row.indicators?.[name] ?? null)
+        })),
+        ...(volume ? [{
           type: 'bar',
           xAxisIndex: 1,
           yAxisIndex: 1,
@@ -232,10 +232,10 @@ useEChart(
             value: r.volume,
             itemStyle: { color: volumeColor(r, i), opacity: 0.65 }
           }))
-        }
+        }] : [])
       ]
     }
   },
-  [visible, activeView, baseline]
+  [visible, activeView, baseline, study]
 )
 </script>

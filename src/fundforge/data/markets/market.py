@@ -3,6 +3,7 @@
 import os
 import re
 
+from fundforge.analytics.technical import technical_bars
 from fundforge.data.cache.queries import QueryCache
 from fundforge.data.cleaning import listings as world
 from fundforge.data.cleaning.equity import market
@@ -105,6 +106,7 @@ class MarketGateway(EquityResearch):
         *,
         source: str = "auto",
         refresh: bool = False,
+        technical: bool = False,
     ) -> dict:
         ticker = symbol(code)
         start, end = bounds(start_date, end_date)
@@ -136,6 +138,8 @@ class MarketGateway(EquityResearch):
         result = self._query(
             (*args, source), choose(sources, source), lambda rows: series(rows, start, end), refresh
         )
+        if technical and result.get("data"):
+            result = dict(result, data=technical_bars(result["data"]))
         return dict(
             result,
             symbol=ticker,

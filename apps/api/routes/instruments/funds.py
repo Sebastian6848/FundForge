@@ -49,6 +49,11 @@ def get_fund_basic(fund_code):
     return jsonify(gateway.fund_basic(get_db(), fund_code))
 
 
+@bp.get("/api/fund/<fund_code>/quote")
+def get_fund_quote(fund_code):
+    return jsonify(gateway.fund_quote(fund_code))
+
+
 @bp.route('/api/fund/<fund_code>/trend', methods=['GET'])
 def get_fund_trend(fund_code):
     return jsonify(gateway.fund_trend(get_db(), fund_code))

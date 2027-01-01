@@ -54,6 +54,14 @@ def save_basic(db, code, info, performance, record):
 
 
 def save_sections(db, code, data):
+    if db.get_bind().dialect.name == "sqlite":
+        # Serialize competing first writes before reading the dependent section rows.
+        from sqlalchemy.dialects.sqlite import insert
+
+        db.execute(
+            insert(FundBasicInfo).values(fund_code=code, fund_name=code)
+            .on_conflict_do_nothing(index_elements=["fund_code"])
+        )
     record = db.query(FundBasicInfo).filter_by(fund_code=code).first()
     save_basic(db, code, data.get("basic_info") or {}, data.get("performance") or {}, record)
     store_report(db, code, data.get("portfolio") or {})

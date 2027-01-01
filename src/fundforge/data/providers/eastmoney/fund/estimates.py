@@ -74,11 +74,12 @@ def ledger_estimate(code):
         and mobile.get("nav_change") is not None
         and (number(mobile.get("net_worth")) or 0) > 0
     ):
-        return mobile
-    try:
-        direct = fundgz(code) or {}
-    except (ValueError, requests.RequestException):
         direct = {}
+    else:
+        try:
+            direct = fundgz(code) or {}
+        except (ValueError, requests.RequestException):
+            direct = {}
     for value, stamp, change in (
         ("net_worth", "net_worth_date", "nav_change"),
         ("estimate_value", "estimate_time", "estimate_change"),
@@ -93,11 +94,9 @@ def ledger_estimate(code):
             result.update({key: direct.get(key) for key in (value, stamp, change)})
             result["name"] = direct.get("name") or result.get("name")
 
-    if (number(result.get("net_worth")) or 0) > 0 and result.get("nav_change") is not None:
-        return result
     try:
         rows = eastmoney_nav(code, (today - timedelta(days=30)).isoformat(), today.isoformat())
-    except (ValueError, requests.RequestException):
+    except (ValueError, KeyError, TypeError, AttributeError, requests.RequestException):
         rows = []
     valid = sorted(
         (r for r in rows if (number(r["nav"]) or 0) > 0 and r["date"] <= today.isoformat()),
@@ -105,11 +104,15 @@ def ledger_estimate(code):
     )
     if valid:
         latest = valid[-1]
-        if latest["date"] >= (quote_time(result.get("net_worth_date")) or "")[:10]:
+        day = (quote_time(result.get("net_worth_date")) or "")[:10]
+        if latest["date"] > day or (number(result.get("net_worth")) or 0) <= 0:
             result.update(net_worth=latest["nav"], net_worth_date=latest["date"],
                           nav_change=percent(latest.get("dailyReturn")))
-        if result.get("nav_change") is None:
-            previous = next((r for r in reversed(valid) if r["date"] < result["net_worth_date"]), None)
-            if previous and (number(result.get("net_worth")) or 0) > 0:
-                result["nav_change"] = (number(result["net_worth"]) / number(previous["nav"]) - 1) * 100
+        elif latest["date"] == day and result.get("nav_change") is None:
+            result["nav_change"] = percent(latest.get("dailyReturn"))
+        previous = next((r for r in reversed(valid) if r["date"] < result["net_worth_date"]), None)
+        if previous:
+            result["previous_nav"] = number(previous["nav"])
+            if result.get("nav_change") is None:
+                result["nav_change"] = (number(result["net_worth"]) / result["previous_nav"] - 1) * 100
     return result or None

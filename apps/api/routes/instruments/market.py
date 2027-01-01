@@ -54,6 +54,7 @@ def get_stock_kline(code):
         request.args.get('adjust', 'qfq'),
         request.args.get('startDate', ''),
         request.args.get('endDate', ''),
+        technical=request.args.get('technical') == '1',
         **_options(),
     )
     rows = [

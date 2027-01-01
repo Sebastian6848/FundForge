@@ -5,6 +5,7 @@ import re
 from concurrent.futures import ThreadPoolExecutor
 
 from fundforge.analytics.risk import fund_risk
+from fundforge.analytics.risk.core import levels
 from fundforge.core.fund_codes import normalize_fund_code
 from fundforge.data.cleaning.series import day, invalid, number, select, series
 from fundforge.data.funds import fund_rankings, public_funds
@@ -220,6 +221,20 @@ def _add_holdings(detail, pf, origins):
             origins["asset_allocation"] = "ths"
 
 
+def _reinvested(detail, points):
+    """Anchor to the first NAV. Never infer distributions from accumulated NAV."""
+    events = detail.get("dividends") or []
+    if not points or not events or detail.get("splits"):
+        return
+    count = re.search(r"(\d+)次", str(detail["basic_info"].get("dividend_summary")))
+    dates = {row["date"] for row in points if row.get("cash_dividend", 0) > 0}
+    if (count and int(count[1]) != len(events)) or len(dates) != len(events) or points[0]["date"] in dates:
+        return
+    adjusted = levels(points, basis="reinvest")
+    for row in points:
+        row["reinvested_nav"] = adjusted[row["date"]]
+
+
 def _add_history(code, detail, status, ths_only, origins):
     points = series(detail.get("net_worth_trend") or [], nav=True)
     is_money = (
@@ -261,6 +276,7 @@ def _add_history(code, detail, status, ths_only, origins):
         for point in points:
             if point["date"] in dividends:
                 point["cash_dividend"] = dividends[point["date"]]
+        _reinvested(detail, points)
         detail["risk_metrics"] = fund_risk(points)
     detail["net_worth_trend"] = points
     sina = None

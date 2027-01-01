@@ -250,7 +250,7 @@ function remove(i) {
         <p v-if="journalError" role="alert">{{ journalError }} <button class="link" @click="load">重新加载</button></p>
         <p v-if="(showFunds || showAccount) && !transactions">{{ journalError ? '流水暂不可用' : '正在读取交易流水…' }}</p>
         <AccountView v-else-if="showAccount" :key="book.id" :book="book" :transactions="transactions" :write="writeJournal" />
-        <FundRealtime v-else-if="showFunds" :transactions="transactions" :write="writeJournal" :key="[book.id, reload].join('-')" :book="book" :save-book="save" @add="edit(false)" @refresh="refresh()" @view-detail="workspace.openFund" />
+        <FundRealtime v-else-if="showFunds" :positions="report?.positions" :transactions="transactions" :write="writeJournal" :key="[book.id, reload].join('-')" :book="book" :save-book="save" @add="edit(false)" @refresh="refresh()" @view-detail="workspace.openFund" />
         <template v-else>
           <p v-if="!rows.length">点击「添加资产」录入第一笔持仓。</p>
           <template v-else-if="!penetrate">

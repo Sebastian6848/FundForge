@@ -10,7 +10,7 @@ from .fund.funds import fund_api
 from .fund.nav import akshare_nav, eastmoney_nav
 from .fund.public import eastmoney_holdings, is_income, money_market, trading
 from .fund.rankings import eastmoney_page
-from .market_data import etf, market, news, pulse, sectors
+from .market_data import etf, indicators, market, news, pulse, sectors
 
 ledger_estimate = _estimates.ledger_estimate
 
@@ -25,6 +25,7 @@ __all__ = [
     "etf",
     "fund_api",
     "fundgz",
+    "indicators",
     "is_income",
     "ledger_estimate",
     "market",

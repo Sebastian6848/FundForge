@@ -82,6 +82,10 @@ def series(rows, start="", end="", *, nav=False):
                 "equity_return": number(row.get("equity_return", row.get("dailyReturn"))),
                 "dividend": row.get("dividend"),
             }
+            for field in ("cash_dividend", "reinvested_nav"):
+                value = number(row.get(field))
+                if value is not None and value > 0:
+                    point[field] = value
             cumulative = number(row.get("cumulative_nav", row.get("accNav")))
             if cumulative is not None and cumulative > 0:
                 point["cumulative_nav"] = cumulative

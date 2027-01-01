@@ -112,6 +112,8 @@ def _statements(rows, sections, limit):
             continue
         if values.get("capital_expenditure") is not None:
             values["capital_expenditure"] = -abs(values["capital_expenditure"])
+            if values["free_cash_flow"] is None and values["operating_cash_flow"] is not None:
+                values["free_cash_flow"] = values["operating_cash_flow"] + values["capital_expenditure"]
         if values.get("dividends_paid") is not None:
             values["dividends_paid"] = -abs(values["dividends_paid"])
         record = by_date.setdefault(stamp, {"period_end": stamp, "currency": currency, "reported_at": None})

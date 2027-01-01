@@ -30,7 +30,9 @@
 </template>
 
 <script setup lang="ts">
-withDefaults(defineProps<{
+import { provide } from 'vue'
+
+const props = withDefaults(defineProps<{
   title?: string
   meta?: string
   expandable?: boolean
@@ -43,6 +45,8 @@ withDefaults(defineProps<{
   expanded: false,
   flush: false
 })
+
+provide('tableCard', props)
 
 defineEmits<{
   (e: 'expand'): void

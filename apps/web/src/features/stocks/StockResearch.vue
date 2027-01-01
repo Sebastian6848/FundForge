@@ -44,7 +44,7 @@
       </div>
     </section>
     <div class="split">
-      <PriceChart :previous="q.prevClose" :key="code" :code="code" :refresh="refresh" />
+      <PriceChart @daily="daily = $event" :previous="q.prevClose" :key="code" :code="code" :refresh="refresh" />
       <section class="ui-card valuations">
         <div class="row">
           <h3>估值指标</h3>
@@ -66,6 +66,8 @@
         </template>
       </section>
     </div>
+    <MonthlyPanel v-if="daily" :key="code + daily.adjust" :points="monthlyPoints" :basis="basis" />
+    <SeriesPanel v-if="/^(sh|sz|bj)?[0-9]{6}(\.(SH|SS|SZ|BJ))?$/i.test(code)" :key="'series-'+code" :code="code" :refresh="refresh" />
     <Financials :key="'fin-' + code" :code="code" :refresh="refresh" />
     <div class="bottom">
       <section id="stock-panel-profile" class="ui-card">
@@ -98,58 +100,20 @@
         </template>
       </section>
       <section id="stock-panel-dividends" class="ui-card">
-        <div class="row">
-          <div class="identity">
-            <h3>现金分红</h3>
-            <span class="meta">{{ source(dividends.response.value?.source) }}</span>
-          </div>
-          <select v-model="dividendSource" aria-label="分红来源">
-            <option value="auto">自动选源</option>
-            <option v-for="key in dividendOptions" :key="key" :value="key">{{ source(key) }}</option>
-          </select>
-        </div>
+        <h3>现金分红</h3>
         <DataStatus :resource="dividends" />
-        <template v-if="events.length">
-          <p class="meta">
-            每股派息 · {{ dividends.response.value.basis === 'reported' ? '披露口径' : '来源已按拆股调整' }} ·
-            共 {{ events.length }} 次
-          </p>
-          <div class="scroll dividend-table">
-            <table class="ui-data-table">
-              <thead>
-                <tr>
-                  <th>除息日</th>
-                  <th>每股金额</th>
-                  <th>派息日</th>
-                  <th>登记日</th>
-                  <th>公告日</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="(item, i) in events" :key="i">
-                  <td>{{ item.ex_date }}</td>
-                  <td>
-                    <span
-                      class="cash"
-                      :style="{ '--share': (item.cash_per_share / maxCash[item.currency]) * 100 + '%' }"
-                      >{{ item.cash_per_share }} {{ item.currency }}</span
-                    >
-                  </td>
-                  <td>{{ item.payment_date || '—' }}</td>
-                  <td>{{ item.record_date || '—' }}</td>
-                  <td>{{ item.declaration_date || '—' }}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </template>
+        <DetailTable v-if="events.length" title="现金分红" :rows="events" primary="cash_per_share" group="currency" :columns="[['ex_date','除息日'],['cash_per_share','每股金额'],['currency','币种'],
+            ['payment_date','派息日'],['record_date','登记日'],['declaration_date','公告日']]" />
       </section>
     </div>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, reactive, onMounted, onUnmounted } from 'vue'
+import DetailTable from '../../shared/tables/DetailTable.vue'
+import { watch, ref, computed, reactive, onMounted, onUnmounted } from 'vue'
+import SeriesPanel from '../research/components/series/SeriesPanel.vue'
+import MonthlyPanel from '../../shared/performance/MonthlyPanel.vue'
 import PriceChart from './PriceChart.vue'
 import Financials from './Financials.vue'
 import DataStatus from './DataStatus.vue'
@@ -158,23 +122,18 @@ import './stocks.css'
 
 const props = defineProps({ code: String })
 const refresh = ref(0)
+const daily = ref(null)
+watch(() => props.code, () => { daily.value = null })
+const monthlyPoints = computed(() => daily.value.data.map(r => ({ date: r.date, value: r.close })))
+const basis = computed(() => {
+  const labels = { none: '不复权', qfq: '前复权', hfq: '后复权', yahoo_auto_adjust: '自动复权', adjusted_close_ratio: '调整收盘价' }
+  return source(daily.value.source) + ' · 日 K 收盘价 · ' + labels[daily.value.adjustment_basis || daily.value.adjust]
+})
 const context = reactive({ code: computed(() => props.code), refresh })
 const quote = useStockData(context, 'quote')
 const valuation = useStockData(context, 'valuation')
 const company = useStockData(context, 'profile')
-const dividendSource = ref('auto')
-const dividendOptions = computed(() => {
-  const code = props.code.toUpperCase()
-  const extra = /^(?:SH|SZ|BJ)?[0-9]{6}(?:[.](?:SH|SS|SZ|BJ))?$/.test(code)
-    ? ['sina', 'cninfo']
-    : /^(?:HK)?[0-9]{4,5}(?:[.]HK)?$/.test(code)
-      ? ['eastmoney', 'ths']
-      : /^[A-Z]{1,6}(-[A-Z])?$/.test(code)
-        ? ['nasdaq']
-        : []
-  return [...extra, 'yfinance']
-})
-const dividends = useStockData(context, 'dividends', () => ({ source: dividendSource.value }))
+const dividends = useStockData(context, 'dividends', () => ({ source: 'auto' }))
 let timer
 onMounted(() => {
   timer = setInterval(() => {
@@ -243,10 +202,4 @@ const website = computed(() => {
   return /^https?:\/\//i.test(url) ? url : /^www\.[\w.-]+/i.test(url) ? 'https://' + url : ''
 })
 const events = computed(() => dividends.response.value?.data || [])
-const maxCash = computed(() =>
-  events.value.reduce((acc, r) => {
-    acc[r.currency] = Math.max(acc[r.currency] || 0, r.cash_per_share)
-    return acc
-  }, {})
-)
 </script>

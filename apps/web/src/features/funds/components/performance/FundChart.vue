@@ -16,10 +16,10 @@
     </header>
 
     <div class="chart-summary">
-      <template v-if="activeTab === 'performance'">
+      <template v-if="['performance','reinvest'].includes(activeTab)">
         <div class="summary-stat">
           <span class="legend-bar" :style="{ background: 'var(--accent)' }"></span>
-          <span class="stat-label">区间涨跌</span>
+          <span class="stat-label">{{ activeTab === 'reinvest' ? '按除息日净值再投' : '区间涨跌' }}</span>
           <strong class="stat-val tabular-nums" :class="changeClass">
             {{ signedFundChange }}
           </strong>
@@ -74,6 +74,7 @@ export default {
   name: 'FundChart',
   components: { SegmentedControl },
   props: {
+    reinvested: { type: Array, default: () => [] },
     netWorthTrend: { type: Array, default: () => [] },
     grandTotal: { type: Array, default: () => [] }
   },
@@ -82,11 +83,12 @@ export default {
     const activeTab = ref('performance')
     const selectedRange = ref('1y')
 
-    const chartTabs = [
+    const chartTabs = computed(() => [
       { label: '业绩走势', value: 'performance' },
+      ...(props.reinvested.length ? [{ label: '复权净值', value: 'reinvest' }] : []),
       { label: '收益对比', value: 'comparison' },
       { label: '回撤修复', value: 'drawdown' }
-    ]
+    ])
 
     const timeRanges = [
       { label: '近1月', value: '1m' },
@@ -202,7 +204,7 @@ export default {
     }
 
     const processData = () => {
-      const rawData = (props.netWorthTrend || [])
+      const rawData = (activeTab.value === 'reinvest' ? props.reinvested : props.netWorthTrend || [])
         .filter(item => item && typeof item.x === 'number' && !isNaN(item.x) && typeof item.y === 'number' && !isNaN(item.y))
         .map(item => [item.x, item.y])
       const filtered = filterByDate(rawData, selectedRange.value).slice().sort((a, b) => a[0] - b[0])
@@ -223,7 +225,7 @@ export default {
       const toPercent = (val) => startVal !== 0 ? parseFloat((((val - startVal) / startVal) * 100).toFixed(4)) : 0
       const percentTrend = filtered.map(item => [item[0], toPercent(item[1])])
       const pctValues = percentTrend.map(p => p[1])
-      const useRawValues = Math.max(...pctValues) - Math.min(...pctValues) < 0.0001
+      const useRawValues = activeTab.value === 'reinvest' || Math.max(...pctValues) - Math.min(...pctValues) < 0.0001
       const chartData = useRawValues ? filtered.map(item => [item[0], item[1]]) : percentTrend
 
       let curMaxdd = 0
@@ -296,7 +298,7 @@ export default {
         series: []
       }
 
-      if (activeTab.value === 'performance') {
+      if (['performance','reinvest'].includes(activeTab.value)) {
         const { chartData, useRawValues } = processData()
         const unit = useRawValues ? '' : '%'
         option.series.push({
@@ -435,6 +437,7 @@ export default {
       activeTab,
       selectedRange,
       () => props.netWorthTrend,
+      () => props.reinvested,
       () => props.grandTotal
     ])
 

@@ -1,6 +1,7 @@
 <script setup>
 import { ref } from 'vue'
 import { useResearchBoard } from '../useResearchBoard'
+import SeriesPanel from './series/SeriesPanel.vue'
 import MarketPulse from './pulse/MarketPulse.vue'
 import GroupAnalysis from './GroupAnalysis.vue'
 import RankingOverlap from './RankingOverlap.vue'
@@ -10,12 +11,13 @@ import SegmentedControl from '../../../shared/components/SegmentedControl.vue'
 defineEmits(['view-fund'])
 const tabs = [
   { value: 'pulse', label: '市场情绪' },
+  { value: 'series', label: '基准与宏观' },
   { value: 'fund-dashboard', label: '基金排行' },
   { value: 'industry-performance', label: '指数与 ETF' }
 ]
 const active = ref('pulse')
 const category = ref('gp')
-const { board, loading, error, cachedAt, refresh } = useResearchBoard(() => [active.value])
+const { board, loading, error, cachedAt, refresh } = useResearchBoard(() => active.value === 'series' ? null : [active.value])
 </script>
 
 <template>
@@ -28,7 +30,8 @@ const { board, loading, error, cachedAt, refresh } = useResearchBoard(() => [act
       </span>
       <button class="ui-btn" :disabled="loading" @click="refresh++">{{ loading ? '获取中…' : error ? '重试' : '刷新' }}</button>
     </div>
-    <p v-if="!board" role="status" class="ui-card status">{{ error || '正在获取' + tabs.find(tab => tab.value === active).label + '数据…' }}</p>
+    <SeriesPanel v-if="active === 'series'" :refresh="refresh" />
+    <p v-else-if="!board" role="status" class="ui-card status">{{ error || '正在获取' + tabs.find(tab => tab.value === active).label + '数据…' }}</p>
     <MarketPulse v-else-if="active === 'pulse'" :board="board" />
     <GroupAnalysis v-else :board="board" :themes="active === 'industry-performance'" v-model:category="category"
       @view-fund="$emit('view-fund', $event)" />

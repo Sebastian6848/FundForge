@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 import InstrumentSearch from '../../../shared/components/InstrumentSearch.vue'
 import { loadFundQuote, stockQuote } from '../api'
-import { calculatePosition, publishedNav, formatUnits, formatPrice, formatStamp } from '../positions'
+import { calculatePosition, formatUnits, formatPrice, formatStamp } from '../positions'
 
 const emit = defineEmits(['save'])
 const dialog = ref()
@@ -42,9 +42,9 @@ async function getPrice(item) {
   try {
     let price, stamp
     if (row.kind === 'fund') {
-      const nav = publishedNav(await loadFundQuote(row.code))
-      price = nav.price
-      stamp = nav.effectiveNavDate
+      const nav = await loadFundQuote(row.code)
+      price = nav?.net_worth
+      stamp = nav?.net_worth_date
     } else {
       const { data } = await stockQuote(row.code)
       price = Number(data.data?.price)

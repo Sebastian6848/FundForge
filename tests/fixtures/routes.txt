@@ -10,6 +10,7 @@ GET /api/fund/<fund_code>/data-versions
 GET /api/fund/<fund_code>/filings
 GET /api/fund/<fund_code>/industry-exposure
 GET /api/fund/<fund_code>/nav-history
+GET /api/fund/<fund_code>/quote
 GET /api/fund/<fund_code>/trend
 GET /api/fund/search
 GET /api/fund/search/status
@@ -70,3 +71,4 @@ GET /api/fund/comparison
 GET /api/ledgers/<int:ledger_id>/transactions
 POST /api/ledgers/<int:ledger_id>/transactions
 GET /api/ledgers/<int:ledger_id>/performance
+GET /api/research/series/<group>

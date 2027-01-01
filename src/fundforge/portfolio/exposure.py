@@ -5,8 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
 
 from fundforge.analytics.risk.relative import concentration
-from fundforge.data.cleaning.funds import percent
-from fundforge.data.cleaning.series import number, quote_time
+from fundforge.data.cleaning.series import number
 from fundforge.infrastructure.database.models import AssetLedger
 from fundforge.portfolio.ledgers import describe, fail
 
@@ -28,34 +27,15 @@ def mark(row, data, session):
                 row["change_pct"] = pct
                 return item["price"], quote["source"], item.get("as_of")
         else:
-            item = data.fund_estimate(row["code"]) or {}
-            estimate = number(item.get("estimate_value"))
-            nav = number(item.get("net_worth"))
-            stamp = quote_time(item.get("estimate_time")) or ""
-            day = quote_time(item.get("net_worth_date")) or ""
-            estimated_pct = percent(item.get("estimate_change"))
-            published_pct = percent(item.get("nav_change"))
-            can_derive = estimated_pct is not None and (nav or 0) > 0 and estimated_pct > -100
-            if (
-                stamp[:10] == session
-                and (stamp[:10] > day[:10] or not nav)
-                and ((estimate or 0) > 0 or can_derive)
-            ):
-                if (estimate or 0) <= 0:
-                    estimate = nav * (1 + estimated_pct / 100)
-                if estimated_pct is None and (nav or 0) > 0 and day:
-                    estimated_pct = (estimate / nav - 1) * 100
-                row.update(change_pct=estimated_pct, estimated=True)
-                source = "新浪估算" if item.get("estimate_source") == "sina" else "天天基金估算"
-                return estimate, source, stamp
-            if (nav or 0) > 0:
-                if day[:10] != session:
-                    row["change_pct"] = None
-                elif published_pct is None and stamp and stamp[:10] == day[:10]:
-                    row.update(change_pct=estimated_pct, estimated=estimated_pct is not None)
-                else:
-                    row["change_pct"] = published_pct
-                return nav, "新浪净值" if item.get("nav_source") == "sina" else "天天基金净值", day
+            quote = data.fund_quote(row["code"], session)
+            if quote:
+                row.update(fund_quote=quote, change_pct=quote["change_pct"], estimated=quote["estimated"])
+                previous = quote["previous_nav"]
+                row["daily_profit"] = (
+                    float(money(row["units"], quote["price"]) - money(row["units"], previous))
+                    if previous else None
+                )
+                return quote["price"], quote["source"], quote["stamp"]
     except Exception:
         logger.debug("Position quote unavailable", exc_info=True)
     return row["cost"], "成本代替", ""

@@ -320,6 +320,7 @@ def test_stock_overview_pages_and_venues(monkeypatch):
     result = client.get(url).json
     assert result["counts"] == {"sh": 1, "sz": 23, "bj": 1}
     assert result["total"] == 25 and len(result["data"]) == 20
+    assert result["breadth"] == [0, 0, 1, 1, 1, 4, 18]
     assert result["data"][0]["cap"] == 120000
     second = client.get(url + "?exchange=sz&page=2").json
     assert [r["code"] for r in second["data"]] == ["000003", "000002", "000001"]

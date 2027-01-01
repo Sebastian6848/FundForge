@@ -132,14 +132,15 @@ def test_ledger_fund_published_change_replaces_estimate(workspace, monkeypatch):
     item = {"FCODE": "110022", "PDATE": "2026-01-02", "NAV": "2", "NAVCHGRT": "0"}
     response.json.return_value = {"Datas": [item]}
     monkeypatch.setattr(estimates.requests, "get", lambda *a, **kw: response)
+    monkeypatch.setattr(estimates, "eastmoney_nav", lambda *args: [])
     before = sdk.analyze_ledger(1)["positions"][0]
     assert before["value"] == 190 and before["change_pct"] == pytest.approx(-5)
     item.update(PDATE="2026-01-05")
     after = sdk.analyze_ledger(1)["positions"][0]
     assert after["value"] == 200 and after["change_pct"] == 0
     item.pop("NAVCHGRT")
-    monkeypatch.setattr(estimates, "eastmoney_nav", lambda *args: [])
-    assert sdk.analyze_ledger(1)["positions"][0]["change_pct"] == -5
+    # Never pair a published NAV with an intraday percentage.
+    assert sdk.analyze_ledger(1)["positions"][0]["change_pct"] is None
     quote.update(estimate_time="2026-01-02 14:00")
     assert sdk.analyze_ledger(1)["positions"][0]["change_pct"] is None
 
@@ -319,3 +320,66 @@ def test_peer_risk_and_top_ten():
     b = disclosure("b", {"portfolio": dict(pf, stock_codes=rows[:1])})
     assert len(a["stocks"]) == 10
     assert compare_disclosures([a, b])["pairs"][0]["weight"] == 0
+
+
+def test_shared_quote_publication_and_ledger_profit(workspace, monkeypatch):
+    sdk, client = workspace
+    sdk.save_ledger("示例", [{"kind": "fund", "code": "014855", "units": 1000, "cost": 2, "name": "基金"}])
+    monkeypatch.setattr(gateway, "fund_session", lambda: "2026-01-05")
+    monkeypatch.setattr(fund_quotes, "fund_session", gateway.fund_session)
+    mobile = {
+        "net_worth": "2.3629",
+        "net_worth_date": "2026-01-02",
+        "nav_change": 0.6,
+        "estimate_value": "2.3927",
+        "estimate_change": "1.27%",
+        "estimate_time": "2026-01-05 15:00",
+    }
+    monkeypatch.setattr(estimates, "_mobile_quote", lambda code: mobile)
+    monkeypatch.setattr(estimates, "fundgz", lambda code: None)
+    history = [{"date": "2026-01-02", "nav": "2.3629"}]
+    monkeypatch.setattr(estimates, "eastmoney_nav", lambda *args: history)
+
+    def check():
+        quote = client.get("/api/fund/014855/quote").json
+        row = sdk.analyze_ledger(1)["positions"][0]
+        assert row["fund_quote"] == quote
+        assert row["price"] == quote["price"] and row["change_pct"] == quote["change_pct"]
+        return row
+
+    before = check()
+    assert before["estimated"] and before["change_pct"] == 1.27 and before["daily_profit"] == 29.8
+    history.append({"date": "2026-01-05", "nav": "2.3856", "dailyReturn": "0.96"})
+    after = check()
+    assert not after["estimated"] and after["change_pct"] == 0.96
+    assert after["value"] == 2385.6 and after["profit"] == 385.6 and after["daily_profit"] == 22.7
+
+
+def test_quote_prefers_new_publication_over_current_estimate(monkeypatch):
+    monkeypatch.setattr(fund_quotes, "fund_session", lambda: "2026-01-05")
+    monkeypatch.setattr(
+        fund_quotes,
+        "ledger_estimate",
+        lambda code: {
+            "net_worth": 2,
+            "net_worth_date": "2026-01-02",
+            "previous_nav": 1.8,
+            "estimate_value": 2.1,
+            "estimate_time": "2026-01-05 10:00",
+            "estimate_change": 5,
+        },
+    )
+    other = {
+        "net_worth": 2,
+        "net_worth_date": "2026-01-02",
+        "estimate_value": 2.2,
+        "estimate_time": "2026-01-05 11:00",
+        "estimate_change": 10,
+    }
+    monkeypatch.setattr(fund_quotes, "sina_estimate", lambda code: other)
+    quote = gateway.fund_quote("014855", "2026-01-05")
+    assert quote["source"] == "天天基金估算" and quote["price"] == 2.1
+    other.update(net_worth=2.04, net_worth_date="2026-01-05")
+    quote = gateway.fund_quote("014855", "2026-01-05")
+    assert quote["source"] == "新浪净值" and quote["previous_nav"] == 2
+    assert quote["change_pct"] == pytest.approx(2)

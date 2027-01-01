@@ -13,15 +13,11 @@ export const ledgerAPI = {
 }
 
 export async function loadFundQuote(code) {
-  try {
-    return (await fundAPI.getFundCompareData(code, true)).data
-  } catch {
-    try {
-      return (await fundAPI.getFundDetail(code)).data
-    } catch {
-      return (await fundAPI.getFundCompareData(code)).data
-    }
-  }
+  return (await fundAPI.getFundQuote(code)).data
+}
+
+export async function loadFundHistory(code) {
+  return (await fundAPI.getNavHistory(code)).data.data
 }
 
 export const stockQuote = code => api.get('/stock/' + code + '/quote', { timeout: 30000 })

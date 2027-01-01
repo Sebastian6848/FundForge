@@ -60,9 +60,15 @@ def stock_overview(exchange: str = "all", mode: str = "cap", page: int = 1, page
     counts = dict.fromkeys(("sh", "sz", "bj"), 0)
     has_exchange = set()
     rows = []
+    breadth = [0] * 7
     for row in stocks.values():
         venue = row["exchange"]
         has_exchange.add(venue)
+        if exchange in ("all", venue):
+            pct = row["pct"]
+            distance = 3 if abs(pct) >= 5 else 2 if abs(pct) >= 2 else 1 if pct else 0
+            bucket = 3 + (distance if pct > 0 else -distance)
+            breadth[bucket] += 1
         if mode == "gain" and row["pct"] <= 0:
             continue
         counts[venue] += 1
@@ -79,6 +85,7 @@ def stock_overview(exchange: str = "all", mode: str = "cap", page: int = 1, page
         "total": len(rows),
         "page": page,
         "counts": counts,
+        "breadth": breadth,
         "excluded": (mainland or {}).get("excluded", 0),
         "missing": sorted(counts.keys() - has_exchange),
         "captured_at": min(stamps, default=None),

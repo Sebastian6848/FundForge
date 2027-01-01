@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
+import { applyFundQuote, getCurrentPrice, getFundNavByDate } from '../../src/features/portfolio/components/realtime/quotes.js'
 import test from 'node:test'
-import { formatPrice, formatStamp, formatUnits, calculatePosition, publishedNav, fundPositions, holdingReturn, restoreHoldings } from '../../src/features/portfolio/positions.js'
+import { formatPrice, formatStamp, formatUnits, calculatePosition, fundPositions, holdingReturn, restoreHoldings } from '../../src/features/portfolio/positions.js'
 
 test('014855 估算涨幅按公布净值计算，持仓收益率按固定成本计算', () => {
   const code = '014855'
@@ -28,11 +29,21 @@ test('更新、清仓和新增基金保留同码股票和现金', () => {
 })
 
 test('按最新公布净值折算份额，忽略当日估算', () => {
-  const { price, effectiveNavDate } = publishedNav({
-    realtime_estimate: { net_worth: 0.88, net_worth_date: '2026-01-04', estimate_value: 0.895 },
-    net_worth_trend: [{ date: '2026-01-05', net_worth: 0.8912 }]
+  const fund = applyFundQuote({ code: '014855', netWorthTrend: [{date: '2026-01-04', net_worth: 0.88}] }, {
+    net_worth: 0.8912, net_worth_date: '2026-01-05', estimated: true, price: 0.895,
+    stamp: '2026-01-06 14:00', change_pct: 0.43
   })
-  assert.equal(effectiveNavDate, '2026-01-05')
+  assert.equal(getCurrentPrice(fund), 0.895)
+  assert.equal(fund.gszzl, 0.43)
+  const price = getFundNavByDate(fund, '2026-01-05')
+  assert.equal(getFundNavByDate(fund, '2026-01-04'), 0.88)
+  const published = applyFundQuote(fund, {
+    net_worth: 0.892, net_worth_date: '2026-01-06', estimated: false, price: 0.892, change_pct: 0
+  })
+  assert.equal(getCurrentPrice(published), 0.892)
+  assert.equal(published.gszzl, 0)
+  assert.equal(published.gsz, null)
+  assert.equal(applyFundQuote(published, null).gszzl, null)
   assert.deepEqual(calculatePosition(8912, -1088, price), { units: 10000, cost: 1 })
   assert.deepEqual(calculatePosition(1025, 25, 10.25), { units: 100, cost: 10 })
 })

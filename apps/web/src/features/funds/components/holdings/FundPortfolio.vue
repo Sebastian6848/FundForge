@@ -1,13 +1,32 @@
 <template>
-  <UiCard
-    title="重仓持股明细"
-    :meta="portfolio?.report_date || ''"
-    :expandable="expandable"
-    :expanded="isExpanded"
-    flush
-    @expand="$emit('expand')"
-  >
-    <div v-if="hasStockData" class="holdings-wrap">
+  <UiCard :expandable="expandable" :expanded="isExpanded" flush @expand="$emit('expand', mode)">
+    <template #title>
+      <h3 class="heading">
+        <select v-if="tabs.length > 1" aria-label="重仓视图" :value="active.value" @change="mode = $event.target.value">
+          <option v-for="tab in tabs" :key="tab.value" :value="tab.value">{{ titles[tab.value] }}</option>
+        </select>
+        <template v-else>{{ titles[active?.value] || titles.list }}</template>
+      </h3>
+      <select v-if="dates?.length" class="report" aria-label="持仓报告期" :value="report" @change="$emit('update:report', $event.target.value)">
+        <option v-for="d in dates" :key="d">{{ d }}</option>
+      </select>
+      <span v-else class="report">{{ portfolio?.report_date }}</span>
+    </template>
+    <div v-if="status" class="empty-wrap" role="status">{{ status }}</div>
+    <div v-else-if="mode === 'industry'" class="holdings-wrap groups">
+      <p>仅统计有占比的披露重仓股 · 合计占净值 {{ formatRatio(total) }}</p>
+      <details v-for="group in industries" :key="group.name">
+        <summary>
+          {{ group.name }} · {{ group.stocks.length }} 只
+          <strong>{{ formatRatio(group.ratio) }}</strong>
+          <i :style="{ width: (group.ratio / industries[0].ratio) * 100 + '%' }"></i>
+        </summary>
+        <button v-for="stock in group.stocks" :key="stock.code" @click="$emit('stock-click', stock)">
+          {{ stock.name }} · {{ stock.code }} <strong>{{ formatRatio(stock.ratio) }}</strong>
+        </button>
+      </details>
+    </div>
+    <TableViewport v-else-if="active?.value === 'list'" :key="report" class="holdings-wrap">
       <table class="ui-data-table holdings-table">
         <thead>
           <tr>
@@ -24,6 +43,8 @@
             v-for="(stock, index) in stockList"
             :key="stock.code || index"
             class="holding-row"
+            tabindex="0"
+            @keydown.enter="$emit('stock-click', stock)"
             title="点击查看个股详情"
             @click="$emit('stock-click', stock)"
           >
@@ -55,23 +76,33 @@
           </tr>
         </tbody>
       </table>
+    </TableViewport>
+    <div v-else-if="active" class="holding-list">
+      <DetailTable :key="report + active.value" :title="active.label + '明细'"
+        :rows="securities" :columns="columns" sort-key="" primary="ratio" />
     </div>
-    <div v-else class="empty-wrap">暂无股票持仓数据</div>
+    <div v-else class="empty-wrap">暂无持仓数据</div>
   </UiCard>
 </template>
 
 <script>
-import { computed } from 'vue'
+import DetailTable from '../../../../shared/tables/DetailTable.vue'
+import { computed, ref, watch } from 'vue'
+import TableViewport from '../../../../shared/tables/TableViewport.vue'
 import UiCard from '../../../../shared/components/UiCard.vue'
 
 export default {
   name: 'FundPortfolio',
-  components: { UiCard },
-  emits: ['stock-click', 'expand'],
+  components: { DetailTable, UiCard, TableViewport },
+  emits: ['stock-click', 'expand', 'update:report'],
   props: {
+    initialView: String,
+    dates: Array,
+    report: String,
+    status: String,
     portfolio: { type: Object, default: () => ({}) },
     expandable: { type: Boolean, default: false },
-    isExpanded: { type: Boolean, default: false }
+    isExpanded: { type: Boolean, default: false },
   },
   setup(props) {
     const formatValue = (value, signed = false) => {
@@ -84,7 +115,12 @@ export default {
     const parseHoldings = (codes) => {
       if (!codes || !Array.isArray(codes)) return []
       const displayIndustry = (item = {}) =>
-        item.industry || item.industry_name || item.industryName || item.sector || item.sector_name || '未识别'
+        item.industry ||
+        item.industry_name ||
+        item.industryName ||
+        item.sector ||
+        item.sector_name ||
+        '未识别'
       const normalizeRatio = (value) => {
         if (value == null || value === '') return null
         const num = Number(String(value ?? '').replace('%', ''))
@@ -92,10 +128,10 @@ export default {
       }
 
       if (codes.length > 0 && typeof codes[0] === 'object' && codes[0] !== null) {
-        return codes.map(item => ({
+        return codes.map((item) => ({
           ...item,
           ratio: normalizeRatio(item.ratio ?? item.position ?? item.hold_ratio),
-          industryText: displayIndustry(item)
+          industryText: displayIndustry(item),
         }))
       }
 
@@ -106,7 +142,7 @@ export default {
             code: codes[i],
             name: codes[i + 1],
             ratio: normalizeRatio(codes[i + 2]),
-            industryText: '未识别'
+            industryText: '未识别',
           })
         }
       }
@@ -119,35 +155,120 @@ export default {
       return parseHoldings(newCodes?.length ? newCodes : oldCodes)
     })
 
-    const hasStockData = computed(() => stockList.value.length > 0)
-    const hasRatioData = computed(() => stockList.value.some(stock => stock.ratio != null))
-    const maxRatio = computed(() => Math.max(...stockList.value.map(s => Number(s.ratio) || 0), 10))
-
+    const mode = ref(props.initialView || 'list')
+    watch(stockList, () => {
+      mode.value = 'list'
+    })
+    const industries = computed(() => {
+      const groups = new Map()
+      for (const stock of stockList.value) {
+        if (!(stock.ratio > 0)) continue
+        const name = stock.industryText
+        if (!groups.has(name)) groups.set(name, { name, stocks: [], ratio: 0 })
+        const group = groups.get(name)
+        group.stocks.push(stock)
+        group.ratio += stock.ratio
+      }
+      return [...groups.values()].sort((a, b) => b.ratio - a.ratio)
+    })
+    const total = computed(() => industries.value.reduce((sum, group) => sum + group.ratio, 0))
+    const bonds = computed(() => {
+      const p = props.portfolio
+      return parseHoldings(p?.bond_codes_new?.length ? p.bond_codes_new : p?.bond_codes)
+    })
+    const funds = computed(() => parseHoldings(props.portfolio?.fund_codes))
+    const tabs = computed(() => [
+      ...(stockList.value.length ? [{ value: 'list', label: '持股' }] : []),
+      ...(industries.value.length ? [{ value: 'industry', label: '行业' }] : []),
+      ...(bonds.value.length ? [{ value: 'bond', label: '债券' }] : []),
+      ...(funds.value.length ? [{ value: 'fund', label: '基金' }] : []),
+    ])
+    const active = computed(() => tabs.value.find((t) => t.value === mode.value) || tabs.value[0])
+    const securities = computed(() => {
+      const list = active.value?.value === 'bond' ? bonds.value : funds.value
+      return list.map((r, i) => ({ ...r, rank: i + 1 }))
+    })
+    const columns = computed(() => [
+      ['name', active.value?.label || '证券', 'security'],
+      ['ratio', '占净值', 'ratio'],
+      ['change_pct_points', '变动 / 点', 'delta'],
+      ['market_value_10k_cny', '市值 / 万元', 'number'],
+      ['market', '市场'],
+    ].filter(([k]) => k === 'name' || securities.value.some((row) => row[k] != null)))
     const formatRatio = (value) => {
       return value != null ? `${value.toFixed(2)}%` : '—'
     }
 
     return {
+      mode,
+      titles: { list: '重仓持股明细', industry: '行业分布', bond: '债券持仓', fund: '基金持仓' },
       stockList,
-      hasStockData,
-      hasRatioData,
-      maxRatio,
+      hasRatioData: computed(() => stockList.value.some(stock => stock.ratio != null)),
+      maxRatio: computed(() => Math.max(...stockList.value.map(s => Number(s.ratio) || 0), 10)),
+      formatValue,
+      industries,
+      total,
+      tabs,
+      active,
+      securities,
+      columns,
       formatRatio,
-      formatValue
     }
-  }
+  },
 }
 </script>
 
 <style scoped>
-.holdings-wrap {
-  flex: 1;
-  overflow-y: auto;
+.heading { margin: 0; font-size: 15px; white-space: nowrap; }
+select { border: none; padding: 0; background: var(--bg-surface); color: inherit; font: inherit; cursor: pointer; }
+.report { font-size: 12px; color: var(--text-secondary); }
+.holdings-wrap { flex: 1; min-height: 0; max-height: none; border: none; border-radius: 0; }
+.groups {
+  overflow: auto;
+  padding: 8px 18px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
 }
-
+.groups p {
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin-bottom: 6px;
+}
+.groups summary {
+  padding: 9px 0;
+  cursor: pointer;
+}
+.groups strong {
+  float: right;
+}
+.groups i {
+  display: block;
+  height: 6px;
+  margin-top: 6px;
+  background: var(--accent);
+  border-radius: 4px;
+}
+.groups button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  border: none;
+  padding: 8px;
+  cursor: pointer;
+}
+.groups button:hover {
+  color: var(--accent);
+}
+.holding-list {
+  flex: 1;
+  min-height: 0;
+  padding: 6px 10px;
+}
 .holdings-table th,
 .holdings-table td {
-  padding: 5px 6px;
+  padding: 4px 5px;
   white-space: nowrap;
 }
 .holdings-table .text-right { text-align: right; }

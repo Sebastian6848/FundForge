@@ -10,6 +10,7 @@ from fundforge.data.cleaning.series import bounds, invalid, select, series
 from fundforge.data.funds import detail_sources, estimates, etf, fund_rankings, fund_research, nav
 from fundforge.data.funds.search import search
 from fundforge.data.markets import overview
+from fundforge.data.markets.indicators import research_series
 from fundforge.data.markets.market import MarketGateway
 from fundforge.data.markets.pulse import market_pulse
 from fundforge.data.providers.data_bridge.api import references
@@ -27,6 +28,10 @@ class DataGateway(MarketGateway):
     def fund_estimate(code: str):
         return estimates.ledger_quote(fund_research.fund_code(code))
 
+    def fund_quote(self, code: str, session=None):
+        return estimates.resolve_quote(self.fund_estimate(code) or {}, session or self.fund_session())
+
+    research_series = staticmethod(research_series)
     rankings = staticmethod(fund_rankings.rankings)
     filings = staticmethod(fund_research.filings)
     qdii = staticmethod(fund_research.qdii)

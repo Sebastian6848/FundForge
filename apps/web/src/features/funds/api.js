@@ -26,7 +26,18 @@ export const fundAPI = {
     return api.post('/fund/search/update')
   },
 
-  // 获取基金详细信息
+  getHoldings(code, date, signal) {
+    return api.get(`/fund/${code}/holdings`, { params: { report_date: date }, signal })
+  },
+
+  getFundQuote(code, signal) {
+    return api.get(`/fund/${code}/quote`, { signal })
+  },
+
+  getNavHistory(code) {
+    return api.get(`/fund/${code}/nav-history`)
+  },
+
   getFundDetail(fundCode) {
     return api.get(`/fund/${fundCode}`)
   },

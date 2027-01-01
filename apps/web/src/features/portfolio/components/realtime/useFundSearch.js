@@ -104,7 +104,7 @@ export function useFundSearch(storage, funds, activeTab, refreshing, fundOrder, 
 
     refreshing.value = true
     try {
-      const data = await fetchFundData(fund.CODE)
+      const data = await fetchFundData(fund.CODE, fund.NAME)
       const updated = [...funds.value, data]
       funds.value = updated
       storage.setItem('realtime_funds', JSON.stringify(updated))

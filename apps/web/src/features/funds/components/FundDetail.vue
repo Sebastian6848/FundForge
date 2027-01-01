@@ -17,39 +17,30 @@
           </header>
           <div class="income-body">
             <p v-if="!income.length" class="income-empty">暂无收益数据</p>
-            <table v-else class="ui-data-table">
-              <thead>
-                <tr>
-                  <th>日期</th>
-                  <th class="text-right">万份收益（元）</th>
-                  <th class="text-right">七日年化</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="row in income" :key="row.date">
-                  <td>{{ row.date }}</td>
-                  <td class="text-right">{{ row.value }}</td>
-                  <td class="text-right">{{ row.yield }}</td>
-                </tr>
-              </tbody>
-            </table>
+            <DetailTable v-else title="货币基金收益" :rows="income" primary="value"
+              :columns="[['date','日期'],['value','万份收益 / 元','number'],['yield','七日年化','ratio'],['delta','万份收益变化 / 元','delta']]" />
           </div>
         </section>
         <FundChart
           v-else
           :netWorthTrend="processedNetWorthTrend"
+          :reinvested="reinvested"
           :grandTotal="fundDetail.total_return_trend"
         />
       </div>
 
       <div class="span-5 bento-row-1">
         <FundPortfolio
-          :portfolio="fundDetail.portfolio"
+          :portfolio="selectedPortfolio" :dates="fundDetail.portfolio?.available_dates"
+            v-model:report="report" :status="reportStatus"
           :expandable="true"
           @stock-click="handleStockClick"
-          @expand="openModal('portfolio')"
+          @expand="openModal('portfolio', $event)"
         />
       </div>
+
+      <MonthlyPanel v-if="!fundDetail.money_market" class="span-12" :key="currentFundCode"
+        :points="monthlyPoints" :basis="monthlyBasis" />
 
       <!-- Row 2: 档案与费率 / 公募研究 (12) -->
       <div v-if="fundDetail._data_source?.sections" class="span-12">
@@ -61,7 +52,7 @@
         <FundRankingTrend
           :rateInSimilarType="fundDetail.ranking_trend"
           :expandable="true"
-          @expand="openModal('ranking')"
+          @expand="openModal('ranking', $event)"
         />
       </div>
       <div class="span-6 bento-row-2">
@@ -72,26 +63,27 @@
         />
       </div>
 
-      <!-- Row 4: 资产配置 (4) + 持有人结构 (4) + 规模变动 (4) -->
+      <!-- Row 4: 资产配置 (4) + 持有人结构 (4) + 股票仓位 (4) -->
       <div class="span-4 bento-row-3">
         <FundAssetAllocation
           :assetAllocation="fundDetail.asset_allocation"
           :expandable="true"
-          @expand="openModal('asset')"
+          @expand="openModal('asset', $event)"
         />
       </div>
       <div class="span-4 bento-row-3">
         <FundHolderStructure
           :holderStructure="fundDetail.holder_structure"
           :expandable="true"
-          @expand="openModal('holder')"
+          @expand="openModal('holder', $event)"
         />
       </div>
       <div class="span-4 bento-row-3">
-        <FundScaleChange
+        <FundPositionTrend
+          :positions="fundDetail.position_trend"
           :fluctuationScale="fundDetail.scale_fluctuation"
           :expandable="true"
-          @expand="openModal('scale')"
+          @expand="openModal('position', $event)"
         />
       </div>
 
@@ -100,7 +92,7 @@
         <FundSubscription
           :subscriptionRedemption="fundDetail.subscription_redemption"
           :expandable="true"
-          @expand="openModal('subscription')"
+          @expand="openModal('subscription', $event)"
         />
       </div>
       <div class="span-5 bento-row-4">
@@ -125,7 +117,7 @@
 
     <!-- 放大模态框 -->
     <div v-if="modalVisible" class="modal-overlay" @click.self="closeModal">
-      <div class="modal-content">
+      <div class="modal-content" :class="{ 'peer-modal': modalType === 'sametype' }">
         <button type="button" class="modal-close" @click="closeModal" aria-label="关闭弹窗">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M18 6L6 18M6 6l12 12" />
@@ -133,28 +125,30 @@
         </button>
         <div class="modal-body">
           <FundRankingTrend
-            v-if="modalType === 'ranking'"
+            v-if="modalType === 'ranking'" :initial-view="modalView"
             :rateInSimilarType="fundDetail.ranking_trend"
             :isExpanded="true"
           />
           <FundAssetAllocation
-            v-if="modalType === 'asset'"
+            v-if="modalType === 'asset'" :initial-view="modalView"
             :assetAllocation="fundDetail.asset_allocation"
             :isExpanded="true"
           />
           <FundHolderStructure
-            v-if="modalType === 'holder'"
+            v-if="modalType === 'holder'" :initial-view="modalView"
             :holderStructure="fundDetail.holder_structure"
             :isExpanded="true"
           />
-          <FundScaleChange
-            v-if="modalType === 'scale'"
+          <FundPositionTrend
+            :positions="fundDetail.position_trend"
+            v-if="modalType === 'position'" :initial-view="modalView"
             :fluctuationScale="fundDetail.scale_fluctuation"
             :isExpanded="true"
           />
           <FundPortfolio
-            v-if="modalType === 'portfolio'"
-            :portfolio="fundDetail.portfolio"
+            v-if="modalType === 'portfolio'" :initial-view="modalView"
+            :portfolio="selectedPortfolio" :dates="fundDetail.portfolio?.available_dates"
+            v-model:report="report" :status="reportStatus"
             :isExpanded="true"
             @stock-click="handleStockClick"
           />
@@ -169,7 +163,7 @@
             :isExpanded="true"
           />
           <FundSubscription
-            v-if="modalType === 'subscription'"
+            v-if="modalType === 'subscription'" :initial-view="modalView"
             :subscriptionRedemption="fundDetail.subscription_redemption"
             :isExpanded="true"
           />
@@ -222,13 +216,16 @@
 </template>
 
 <script>
+import DetailTable from '../../../shared/tables/DetailTable.vue'
 import { ref, watch, computed, onBeforeUnmount } from 'vue'
 import FundBasicInfo from './profile/FundBasicInfo.vue'
 import FundResearch from './FundResearch.vue'
+import MonthlyPanel from '../../../shared/performance/MonthlyPanel.vue'
+import { tradingDate } from '../../../shared/dates'
 import FundChart from './performance/FundChart.vue'
 import FundRankingTrend from './performance/FundRankingTrend.vue'
 import FundAssetAllocation from './holdings/FundAssetAllocation.vue'
-import FundScaleChange from './profile/FundScaleChange.vue'
+import FundPositionTrend from './holdings/FundPositionTrend.vue'
 import FundManagerInfo from './profile/FundManagerInfo.vue'
 import FundHolderStructure from './holdings/FundHolderStructure.vue'
 import FundPortfolio from './holdings/FundPortfolio.vue'
@@ -243,12 +240,14 @@ export default {
   name: 'FundDetail',
   emits: ['navigate-to-fund'],
   components: {
+    DetailTable,
     FundBasicInfo,
     FundChart,
+    MonthlyPanel,
     FundResearch,
     FundRankingTrend,
     FundAssetAllocation,
-    FundScaleChange,
+    FundPositionTrend,
     FundManagerInfo,
     FundHolderStructure,
     FundPortfolio,
@@ -272,16 +271,17 @@ export default {
       const rates = new Map((data?.annualized_7d_pct || []).map(r => [r.date, r.value]))
       const values = new Map((data?.income_per_10k || []).map(r => [r.date, r.value]))
       const dates = new Set([...rates.keys(), ...values.keys()])
-      return [...dates].sort().reverse().slice(0, 90).map(date => ({
-        date,
-        value: values.get(date) ?? '—',
-        yield: rates.get(date) == null ? '—' : rates.get(date) + '%'
-      }))
+      const sorted = [...dates].sort()
+      return sorted.map((date,i) => {
+        const value = values.get(date), previous = values.get(sorted[i-1])
+        return {date, value, yield:rates.get(date), delta: value != null && previous != null ? value-previous : null}
+      }).slice(-90)
     })
     const loading = ref(false)
     const error = ref('')
     const modalVisible = ref(false)
     const modalType = ref('')
+    const modalView = ref('')
 
     const stockModalVisible = ref(false)
     const stockQuoteLoading = ref(false)
@@ -331,7 +331,8 @@ export default {
 
     const riskMetrics = computed(() => fundDetail.value?.risk_metrics ?? null)
 
-    const openModal = (type) => {
+    const openModal = (type, view) => {
+      modalView.value = view || ''
       modalType.value = type
       modalVisible.value = true
       document.body.style.overflow = 'hidden'
@@ -377,6 +378,31 @@ export default {
       }
     })
 
+    const report = ref('')
+    const selectedPortfolio = ref(null)
+    const reportStatus = ref('')
+    watch(fundDetail, detail => { report.value = detail?.portfolio?.report_date || '' })
+    watch([report, fundDetail], async ([date, detail], _, cleanup) => {
+      selectedPortfolio.value = null
+      reportStatus.value = ''
+      if (!detail || !date || date === detail.portfolio?.report_date) {
+        selectedPortfolio.value = detail?.portfolio
+        return
+      }
+      const controller = new AbortController()
+      cleanup(() => controller.abort())
+      reportStatus.value = '正在获取历史持仓…'
+      try {
+        const { data } = await fundAPI.getHoldings(currentFundCode.value, date, controller.signal)
+        if (controller.signal.aborted) return
+        if (data.report_date !== date) throw new Error('报告期不匹配')
+        selectedPortfolio.value = data
+        reportStatus.value = ''
+      } catch {
+        if (!controller.signal.aborted) reportStatus.value = '该报告期暂无持仓，请切换日期'
+      }
+    }, { immediate: true })
+
     let detailRequest = 0
     const fetchFundDetail = async (code) => {
       const requestId = ++detailRequest
@@ -419,11 +445,21 @@ export default {
       income,
       loading,
       error,
-      processedNetWorthTrend,
+      processedNetWorthTrend, report, selectedPortfolio, reportStatus,
+      reinvested: computed(() => (fundDetail.value?.net_worth_trend || [])
+        .filter(row => row.reinvested_nav > 0).map(row => ({ x: Date.parse(row.date), y: row.reinvested_nav }))),
+      monthlyPoints: computed(() => processedNetWorthTrend.value
+        .filter(({ x }) => Number.isFinite(new Date(x).getTime()))
+        .map(({ x, y }) => ({ date: tradingDate(new Date(x)), value: y }))),
+      monthlyBasis: computed(() => {
+        const origin = fundDetail.value?._data_source?.sections?.net_worth_trend
+        const label = { eastmoney: '东方财富', ths: '同花顺' }[origin] || origin
+        return [label, '单位净值变动（未计分红再投，拆分会影响数值）'].filter(Boolean).join(' · ')
+      }),
       riskMetrics,
       retry,
       modalVisible,
-      modalType,
+      modalType, modalView,
       openModal,
       closeModal,
       stockModalVisible,
@@ -560,6 +596,8 @@ export default {
   box-shadow: var(--shadow-modal);
   overflow: hidden;
 }
+
+.modal-content.peer-modal { width: min(1380px, 96vw); }
 
 .modal-close {
   position: absolute;

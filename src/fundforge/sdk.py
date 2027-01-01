@@ -41,6 +41,7 @@ class FundForge:
     kline = staticmethod(gateway.kline)
 
     market_pulse = staticmethod(gateway.market_pulse)
+    research_series = staticmethod(gateway.research_series)
     market_sessions = staticmethod(gateway.market_sessions)
     world_market = staticmethod(gateway.world_market)
     stock_overview = staticmethod(gateway.stock_overview)
