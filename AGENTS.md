@@ -353,15 +353,31 @@ FundForge/
 │       ├── workspace/
 │       │   ├── overview.png
 │       │   └── research.png
+│       ├── asset-exposure.png
+│       ├── asset-ledger.png
 │       ├── asset-search.png
+│       ├── exposure-table.png
 │       ├── fund-filings.png
 │       ├── fund-history.png
 │       ├── fund-list.png
 │       ├── fund-research.png
+│       ├── ledger-card-colors.png
+│       ├── ledger-entry.png
+│       ├── ledger-funds.png
+│       ├── ledger-quotes.png
+│       ├── ledger-stock.png
+│       ├── market-pulse.png
+│       ├── peer-costs.png
+│       ├── peer-overlap.png
+│       ├── peer-positions.png
 │       ├── research-dashboard.png
+│       ├── research-etf.png
 │       ├── research-overlap.png
+│       ├── sector-map.png
 │       ├── stock-boards.png
+│       ├── stock-intraday.png
 │       ├── stock-list.png
+│       ├── stock-percent.png
 │       ├── stock-research.png
 │       ├── watchlist-drawer.png
 │       ├── 回测结果.png
@@ -439,6 +455,8 @@ FundForge/
 │       ├── package-lock.json
 │       ├── package.json
 │       └── tsconfig.json
+├── spec/
+│   └── problem.md
 ├── src/
 │   └── fundforge/
 │       ├── analytics/
