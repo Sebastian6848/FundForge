@@ -24,13 +24,13 @@ def file_tree():
     files = subprocess.check_output(
         ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"], cwd=ROOT
     )
-    # GIT.md keeps local specs and unpublished screenshots out of the repository.
+    # Local drafts, reference templates and unpublished screenshots may be absent in a clean checkout.
     tracked = set(subprocess.check_output(
         ["git", "ls-files", "--cached", "-z"], cwd=ROOT
     ).decode().split("\0"))
     tree = {}
     for name in files.decode().split("\0"):
-        if name not in tracked and name.startswith(("spec/", "docs/images/")):
+        if name not in tracked and name.startswith(("spec/", "文档模板/", "docs/images/")):
             continue
         path = ROOT / name
         if not (path.is_file() or path.is_symlink()):
