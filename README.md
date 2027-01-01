@@ -2,7 +2,7 @@
 
 **FundForge 是一款在本地运行的资产管理与投研工作台。** 把基金、A 股和现金记在同一本账上，查看总市值和盈亏。打开持仓穿透图，还能看出哪些基金持有同一只股票，以及它们和你直接持有的股票合计占多少。
 
-[产品使命](mission.md) · [快速开始](#快速开始) · [研究示例](#研究示例) · [数据与存储](#数据与存储) · [Python 与 MCP](#python-与-mcp) · [容器部署](#容器部署) · [开发与验证](#开发与验证)
+[产品使命](docs/MISSION.md) · [路线图](docs/ROADMAP.md) · [系统架构](ARCHITECTURE.md) · [快速开始](#快速开始) · [研究示例](#研究示例) · [数据与存储](#数据与存储) · [Python 与 MCP](#python-与-mcp) · [容器部署](#容器部署) · [开发与验证](#开发与验证)
 
 ![市场大盘中的亚太指数分时走势、宏观指标、行业热力图和中文快讯](docs/images/workspace/overview.png)
 
@@ -12,7 +12,7 @@
 | --- | --- | --- |
 | 浏览器工作台 | 管理账本、查看行情、分析持仓、回测策略 | [本地启动](#快速开始)或 [Docker Compose](#容器部署) |
 | Python SDK | 批量取数、计算风险、编写研究脚本 | [调用示例](#python-与-mcp) |
-| MCP 客户端 | 让本地工具查询行情、基金和投研数据 | [客户端配置](docs/architecture/fundforge.md#mcp-和自动化) |
+| MCP 客户端 | 让本地工具查询行情、基金和投研数据 | [客户端配置](docs/reference/data-contracts.md#mcp-和自动化) |
 
 三种入口共用 Python 业务逻辑。查询最新行情、榜单和公告需要联网。使用已有净值计算风险可以离线完成。
 
@@ -37,10 +37,10 @@ cd FundForge
 <details>
 <summary>排查启动失败、页面空白或接口无响应</summary>
 
-- **工作台打不开**　检查前端构建和 Flask 启动日志。脚本要求 5176 可用，已有实例运行时可直接访问。
+- **工作台打不开**　检查前端构建和 Flask 启动日志。若首页只显示 `Fund Analysis API is running!`，检查 `FUNDFORGE_HOME` 下的 `apps/web/dist/index.html` 是否存在，默认在仓库根目录执行 `npm --prefix apps/web run build`。脚本要求 5176 可用，已有实例运行时可直接访问。
 - **页面能打开但没有数据**　依次访问 [工作台 API](http://localhost:5176/api/data/stats) 和 [数据服务健康检查](http://127.0.0.1:3100/api/health)。两者应返回 JSON。健康检查成功后，单个板块仍可能因上游限流或休市而缺少数据。
 - **API 端口冲突**　一键启动固定使用 5176，已占用时退出。网页与 API 共用 Flask 进程，数据服务仅在本机 3100 提供接口。
-- **从旧版升级**　先备份数据，阅读[迁移说明](docs/architecture/fundforge.md#从旧目录升级)。当前版本已移除旧基金筛选页和后台任务队列，无需启动 worker。更新依赖后重启服务。
+- **从旧版升级**　先备份数据，阅读[迁移说明](docs/reference/data-contracts.md#从旧目录升级)。当前版本已移除旧基金筛选页和后台任务队列，无需启动 worker。更新依赖后重启服务。
 
 </details>
 
@@ -107,7 +107,7 @@ cd FundForge
 
 进入[流水与收益](http://localhost:5176/#/assets?tab=account)，点「记一笔」录入已成交的基金或 A 股买卖、入金、出金和现金分红。买入金额不含另填的费用，卖出填数量。填写结算账户会同步增减对应现金余额，留空按外部资金进出。请勿重复录入已包含在当前持仓中的买卖。
 
-页面按历史持仓重建市值和单位净值。时间加权收益率（TWR）衡量扣除外部资金进出影响后的表现，资金加权年化收益率（XIRR）反映实际投入时点和金额。原有持仓不一定有完整流水，请先核对推算的期初余额，再选首笔交易前有报价的估值日。刷新收益可更新历史估值。请核对报告截止日，实时估值和历史收盘市值可能不同。详见[计算约定](docs/architecture/fundforge.md#账户净值与交易流水)。
+页面按历史持仓重建市值和单位净值。时间加权收益率（TWR）衡量扣除外部资金进出影响后的表现，资金加权年化收益率（XIRR）反映实际投入时点和金额。原有持仓不一定有完整流水，请先核对推算的期初余额，再选首笔交易前有报价的估值日。刷新收益可更新历史估值。请核对报告截止日，实时估值和历史收盘市值可能不同。详见[计算约定](docs/reference/analytics-and-ledger.md#账户净值与交易流水)。
 
 **升级时请用原浏览器、原地址打开资产账本。** 工作台会逐本导入已有交易和挂单，保留现有份额。迁移成功后旧键转为本地备份，失败时保留原记录并提示。不同浏览器、主机名或端口的本地数据互相隔离。未绑定账本的旧版数据用「导入旧基金持仓」手动选择目标。请先核对流水，再清理浏览器数据。
 
@@ -131,10 +131,11 @@ Python 默认读取仓库根目录的 `.env`，TypeScript 数据服务读取 `se
 | --- | --- |
 | `FUND_DEFAULT_SOURCE` | 基金详情默认来源。可用 `integrated`、`ths`、`legacy`、`data_service` 或 `auto`。显式请求参数优先。 |
 | `DATA_SERVICE_BASE_URL` | 数据服务 API 地址，本地开发可设为 `http://127.0.0.1:3100/api`。 |
+| `DATA_SERVICE_TIMEOUT` | Python 调用桥接服务的默认超时秒数，默认 5。基金详情单独使用 20 秒。 |
 | `FUNDFORGE_HOME` | 在启动进程前设置，改变 Python 查找 `.env`、`storage/` 和静态文件的根目录。 |
 | `FUNDFORGE_DATABASE_URL` | 覆盖默认数据库连接。隔离测试时也要检查此项。 |
 
-更多细节见[数据契约与字段单位](docs/architecture/fundforge.md#统一金融数据层)和[数据服务文档](services/data-bridge/README.md)。
+更多细节见[数据契约与字段单位](docs/reference/data-contracts.md#统一金融数据层)和[数据服务文档](services/data-bridge/README.md)。
 
 </details>
 
@@ -156,7 +157,7 @@ metrics = FundForge.risk_metrics(points, as_of=date(2025, 1, 30))
 print(metrics["max_drawdown_all"])  # 从 1.20 跌至 1.08，输出 10.0（%）
 ```
 
-下列分析也可以通过同名 MCP 工具调用。新接口回撤为负百分数，旧摘要保留正幅度。年利率输入小数。更多说明见[风险与收益口径](docs/architecture/fundforge.md#风险与收益口径)。
+下列分析也可以通过同名 MCP 工具调用。新接口回撤为负百分数，旧摘要保留正幅度。年利率输入小数。更多说明见[风险与收益口径](docs/reference/analytics-and-ledger.md#风险与收益口径)。
 
 ```python
 stats = FundForge.analyze_performance(points, risk_free_rate=0.02, window=10)
@@ -186,7 +187,7 @@ MCP 客户端以仓库为工作目录，通过标准输入输出启动本地服�
 uv run --frozen --extra mcp fundforge-mcp
 ```
 
-客户端从其他目录启动时，按[配置示例](docs/architecture/fundforge.md#mcp-和自动化)填入仓库绝对路径。基金详情和对比可能写入本地快照或缓存。
+客户端从其他目录启动时，按[配置示例](docs/reference/data-contracts.md#mcp-和自动化)填入仓库绝对路径。基金详情和对比可能写入本地快照或缓存。
 
 ## 容器部署
 
@@ -211,15 +212,17 @@ docker compose -f deploy/compose.yaml ps
 | [工作台与 Flask API](apps/api/main.py) | `uv run --frozen fundforge-api` | 5176 |
 | [Vue 监听构建](apps/web/src/app/router.ts) | `npm --prefix apps/web run dev` | 无 |
 
-浏览器请求经 Flask 路由进入 [Python 业务层](src/fundforge/)。SDK 和 MCP 可直接调用这些能力。数据层负责来源选择、字段清洗、缓存和快照，具体分工见[开发指引](AGENTS.md)与[数据层约定](src/fundforge/data/AGENTS.md)。
+[按改动选择回归检查](docs/reference/verification.md) · [Spec 规范](docs/SPEC.md) · [开发指引](AGENTS.md) · [系统架构](ARCHITECTURE.md) · [Git 规范](docs/GIT.md) · [设计规范](docs/DESIGN.md) · [技术债](docs/TECH_DEBT.md)。
 
 ```bash
+python3 scripts/update_tree.py --check
 uv run --frozen --extra mcp pytest
+npm --prefix services/data-bridge test
 npm --prefix services/data-bridge run typecheck
 npm --prefix services/data-bridge run build
+npm --prefix apps/web test
 npm --prefix apps/web run typecheck
 npm --prefix apps/web run build
-python3 scripts/update_tree.py --check
 ```
 
 ---
